@@ -28,6 +28,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             parameters: [
                 'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'title' => new QueryParameter(filter: new PartialSearchFilter()),
+                // Même filtre de relation que dans WebtoonUser
                 'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(Webtoon::class)),
             ]
         ),
