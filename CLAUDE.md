@@ -21,6 +21,7 @@ docker compose exec php composer test                             # tests PHPUni
 
 - `compose.override.yaml` (dev) se superpose automatiquement à `compose.yaml` et construit l'image `dev` ; en recette et en prod, c'est `compose.prod.yaml`, qui utilise l'image publiée (voir « Configuration » et « Publication et déploiement »).
 - En prod et staging, l'entrypoint génère les clés JWT et applique les migrations ; `php` attend pour démarrer que MariaDB accepte les connexions. En dev, les migrations se lancent à la main.
+- Recipes Symfony : `composer recipes` liste celles qui ont une mise à jour ; `composer recipes:update <paquet>` l'applique (dépôt sans changement en cours), puis chaque modification de configuration se relit avant d'être gardée. Le fichier `AGENTS.md` ajouté par la recipe de `symfony/framework-bundle` n'est pas gardé : ses commandes (`symfony serve`, `php bin/phpunit`) ne correspondent pas au projet (Docker, `composer test`), ni ses conseils (contrôleurs, formulaires) à une API faite avec API Platform.
 - Données de test (`src/Command/TestDataCommand.php`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié ; mot de passe `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Utilisées par l'agent `testeur`.
 
 ## Configuration
