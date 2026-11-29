@@ -8,8 +8,9 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\State\ParameterProvider\IriConverterParameterProvider;
 use App\State\WebtoonUserProcessor;
 use App\Repository\WebtoonUserRepository;
 use Doctrine\ORM\Mapping as ORM;
@@ -17,10 +18,6 @@ use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[ApiFilter(SearchFilter::class, properties: [
-    'reader' => 'exact',
-    'webtoon' => 'exact'
-])]
 #[ORM\Entity(repositoryClass: WebtoonUserRepository::class)]
 #[UniqueEntity(
     fields: ['reader', 'webtoon'],
@@ -33,7 +30,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 )]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_MODO')"),
+        new GetCollection(
+            security: "is_granted('ROLE_MODO')",
+            // Le convertisseur change une IRI en objet ; ExactFilter accepte aussi l'id seul, comme l'ancien SearchFilter
+            parameters: [
+                'reader' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class),
+                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class),
+            ]
+        ),
         new Get(
             security: "object.getReader() == user or is_granted('ROLE_MODO')",
             securityMessage: "Ce suivi ne vous appartient pas."
