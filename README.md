@@ -21,7 +21,7 @@ L'API sert le [site web](https://github.com/remi-leconte/dramatoons-front) et le
 
 ## Technologies et architecture
 
-PHP 8.4, Symfony 8.1, API Platform 4 (JSON-LD et JSON), Doctrine ORM 3, MariaDB, Redis, le tout dans Docker.
+PHP 8.4, Symfony 8.2, API Platform 4 (JSON-LD et JSON), Doctrine ORM 3, MariaDB, Redis, le tout dans Docker.
 
 - **Ressources** : les entités déclarent leurs opérations et leurs droits avec API Platform ; un voter Symfony centralise les droits sur un webtoon (voir, modifier).
 - **Authentification** : sans état, par JWT d'une heure, renouvelé par un jeton de rafraîchissement à usage unique.
