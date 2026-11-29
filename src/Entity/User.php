@@ -12,6 +12,8 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
 use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
@@ -37,7 +39,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             normalizationContext: ['groups' => ['user:read']],
             security: "is_granted('ROLE_ADMIN')",
             parameters: [
-                'id' => new QueryParameter(filter: new ExactFilter()),
+                'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'login' => new QueryParameter(filter: new PartialSearchFilter()),
                 'email' => new QueryParameter(filter: new PartialSearchFilter()),
                 'roles' => new QueryParameter(filter: new PartialSearchFilter()),

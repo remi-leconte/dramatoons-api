@@ -223,6 +223,31 @@ final class FiltresTest extends ApiTestCase
     }
 
     /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function filtresVides(): iterable
+    {
+        foreach (['/users' => ['id', 'login', 'email', 'roles'], '/webtoon_users' => ['reader', 'webtoon'], '/webtoon_titles' => ['id', 'title', 'webtoon']] as $url => $filtres) {
+            foreach ($filtres as $filtre) {
+                yield $url.' ?'.$filtre.'=' => [$url, $filtre];
+            }
+        }
+    }
+
+    #[DataProvider('filtresVides')]
+    #[TestDox('$url : un filtre $filtre vide est ignoré (l’administration l’envoie pour un champ fait d’espaces)')]
+    public function testFiltreVideIgnore(string $url, string $filtre): void
+    {
+        WebtoonTitleFactory::createMany(2);
+        WebtoonUserFactory::createMany(2);
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        [$tous, $total] = $this->liste($administrateur, $url, []);
+        $this->assertSame([$tous, $total], $this->liste($administrateur, $url, [$filtre => '']));
+        $this->assertGreaterThan(1, $total);
+    }
+
+    /**
      * @return iterable<string, array{string, string, string}>
      */
     public static function relations(): iterable
@@ -242,7 +267,7 @@ final class FiltresTest extends ApiTestCase
         WebtoonUserFactory::createOne();
         $moderateur = UserFactory::new()->moderateur()->create();
 
-        foreach (['999999999', 'abc', '/autre/12', '', $prefixe.'999999999', $prefixe.'abc'] as $valeur) {
+        foreach (['999999999', 'abc', '/autre/12', $prefixe.'999999999', $prefixe.'abc'] as $valeur) {
             $this->assertSame([[], 0], $this->liste($moderateur, $url, [$filtre => $valeur]), 'Valeur : '.$valeur);
         }
     }

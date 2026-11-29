@@ -9,6 +9,9 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
+use Symfony\Component\TypeInfo\Type\ObjectType;
 use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\State\ParameterProvider\IriConverterParameterProvider;
 use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
@@ -23,9 +26,9 @@ use Symfony\Component\Validator\Constraints as Assert;
         new GetCollection(
             security: "is_granted('ROLE_MODO')",
             parameters: [
-                'id' => new QueryParameter(filter: new ExactFilter()),
+                'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'title' => new QueryParameter(filter: new PartialSearchFilter()),
-                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class),
+                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(Webtoon::class)),
             ]
         ),
         new Get(security: "is_granted('WEBTOON_VIEW', object.getWebtoon())"),
