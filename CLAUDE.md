@@ -108,14 +108,15 @@ PHPUnit, dans `tests/` :
 `.github/workflows/ci.yml` (GitHub Actions) tourne sur chaque PR vers `main` ou `release/*`, sur un runner Ubuntu de GitHub. Trois checks, obligatoires pour fusionner (vers `release/*`, s'y ajoute la relecture IA, ci-dessous) :
 - **Vérifications** : `composer install` (dépendances de dev comprises), puis `composer ci`, qui enchaîne :
   1. `composer validate` : `composer.json` est valide (les avertissements ne bloquent pas) ;
-  2. `composer audit` : aucune faille de sécurité connue dans les dépendances installées. Une dépendance abandonnée par son mainteneur est seulement signalée, sans faire échouer la CI ;
-  3. `doctrine:schema:validate --skip-sync` : mapping des entités cohérent, sans comparaison avec une base ;
-  4. `cache:warmup --env=dev` : compile le conteneur de dev que lit PHPStan (`var/cache/dev/App_KernelDevDebugContainer.xml`) ;
-  5. PHPStan, niveau 5, sur `src/` (`phpstan.dist.neon`, extensions Symfony et Doctrine).
+  2. `doctrine:schema:validate --skip-sync` : mapping des entités cohérent, sans comparaison avec une base ;
+  3. `cache:warmup --env=dev` : compile le conteneur de dev que lit PHPStan (`var/cache/dev/App_KernelDevDebugContainer.xml`) ;
+  4. PHPStan, niveau 5, sur `src/` (`phpstan.dist.neon`, extensions Symfony et Doctrine).
 - **Tests** : démarre MariaDB et Redis (services du job, `DATABASE_URL` et `REDIS_URL` dans l'`env` du job), `composer install`, puis `composer test`.
 - **Image prod** : construit l'étape `prod` de `docker/php/Dockerfile`, sans la publier.
 
 Le job « Vérifications » n'a pas de base de données : Symfony y lit le `.env` versionné, dont le `DATABASE_URL` n'est jamais contacté (Doctrine exige seulement une URL valide avec la version du serveur). PHPStan, PHPUnit et les outils de test sont en `require-dev`, donc absents de l'image prod (`composer install --no-dev`).
+
+Les failles des dépendances ne sont pas vérifiées par la CI : une faille publiée rendrait rouges toutes les PR, même sans rapport avec elle. Les alertes Dependabot du dépôt (Security → Dependabot) préviennent de chaque nouvelle faille ; on la corrige par un ticket dédié (`composer update` puis `composer audit`). Les mises à jour automatiques de Dependabot ne sont pas activées : leurs PR, d'un autre auteur, ne suivraient pas le workflow.
 
 `lint:container` n'est pas lancé : il échoue sur un service de formulaire déclaré par VichUploader, qui exige `symfony/form`, absent car l'API n'a pas de formulaire.
 
