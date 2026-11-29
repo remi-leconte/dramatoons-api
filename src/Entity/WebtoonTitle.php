@@ -8,8 +8,13 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
+use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
+use Symfony\Component\TypeInfo\Type\ObjectType;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\State\ParameterProvider\IriConverterParameterProvider;
+use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use App\Repository\WebtoonTitleRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -18,7 +23,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: WebtoonTitleRepository::class)]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_MODO')"),
+        new GetCollection(
+            security: "is_granted('ROLE_MODO')",
+            parameters: [
+                'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
+                'title' => new QueryParameter(filter: new PartialSearchFilter()),
+                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(Webtoon::class)),
+            ]
+        ),
         new Get(security: "is_granted('WEBTOON_VIEW', object.getWebtoon())"),
         // Les titres suivent les droits du webtoon associé (WebtoonVoter)
         new Post(
@@ -42,11 +54,6 @@ use Symfony\Component\Validator\Constraints as Assert;
     denormalizationContext: ['groups' => ['webtoon_title:write']],
     forceEager: false
 )]
-#[ApiFilter(SearchFilter::class, properties: [
-    'id' => 'exact',
-    'title' => 'partial',
-    'webtoon' => 'exact'
-])]
 class WebtoonTitle
 {
     #[ORM\Id]

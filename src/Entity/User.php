@@ -11,9 +11,12 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Patch;
-use ApiPlatform\Metadata\ApiFilter;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
+use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use App\Repository\UserRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -34,7 +37,15 @@ use Symfony\Component\Security\Core\User\UserInterface;
     operations: [
         new GetCollection(
             normalizationContext: ['groups' => ['user:read']],
-            security: "is_granted('ROLE_ADMIN')"
+            security: "is_granted('ROLE_ADMIN')",
+            parameters: [
+                'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
+                'login' => new QueryParameter(filter: new PartialSearchFilter()),
+                'email' => new QueryParameter(filter: new PartialSearchFilter()),
+                'roles' => new QueryParameter(filter: new PartialSearchFilter()),
+                // Sans liste, le tri accepterait tout champ, mot de passe compris
+                'order[:property]' => new QueryParameter(filter: new SortFilter(), properties: ['id', 'login', 'email', 'roles', 'lastLogin']),
+            ]
         ),
         new Get(
             normalizationContext: ['groups' => ['user:read']],
@@ -59,19 +70,6 @@ use Symfony\Component\Security\Core\User\UserInterface;
         )
     ]
 )]
-#[ApiFilter(SearchFilter::class, properties: [
-    'id' => 'exact',
-    'login' => 'partial',
-    'email' => 'partial',
-    'roles' => 'partial'
-])]
-#[ApiFilter(OrderFilter::class, properties: [
-    'id',
-    'login',
-    'email',
-    'roles',
-    'lastLogin'
-])]
 final class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     /** Compte qui reçoit les webtoons des comptes supprimés (créé par app:create-deleted-user). */
