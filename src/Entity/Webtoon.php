@@ -372,6 +372,8 @@ final class Webtoon
      */
     public function isEditableByCreator(User $user): bool
     {
+        // Les suivis, chargés par la dernière condition, ne sont lus que pour le créateur d'un webtoon dépublié :
+        // WebtoonNormalizer appelle cette méthode pour chaque webtoon lu, listings compris
         return $this->creator?->getId() === $user->getId() && !$this->isPublish() && !$this->isFollowedByOtherThanCreator();
     }
 
