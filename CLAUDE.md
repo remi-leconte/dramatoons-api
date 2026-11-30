@@ -62,8 +62,8 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié |
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
-| `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
-| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon`). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
+| `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon` en IRI). Le reste suit les droits du webtoon du titre |
+| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon` en IRI : un id seul ne trouve rien). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
 
 ## Listing `GET /webtoons`
 Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y est ignoré).
