@@ -23,7 +23,7 @@ docker compose exec php composer test                             # tests PHPUni
 
 - `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée. En prod et en recette, l'entrypoint génère les clés JWT et applique les migrations ; en dev, les migrations se lancent à la main.
 - Données de test (`app:test-data`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié ; mot de passe `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Utilisées par l'agent `testeur`.
-- Recipes Symfony : `composer recipes`, puis `composer recipes:update <paquet>` (dépôt sans changement en cours), et chaque modification relue avant d'être gardée. Écartés exprès : `AGENTS.md` et `.symfony.local.yaml` (Symfony CLI, `symfony serve`, `php bin/phpunit` : le projet passe par Docker et `composer test`), et la recipe de `doctrine-migrations-bundle` pour Symfony 8.2, qui déplace les migrations sous `App\Migrations` : la base, qui enregistre chaque migration jouée sous son nom complet, les rejouerait toutes.
+- Recipes Symfony : `composer recipes`, puis `composer recipes:update <paquet>` (dépôt sans changement en cours), et chaque modification relue avant d'être gardée. Écartés exprès : `AGENTS.md` et `.symfony.local.yaml` (Symfony CLI, `symfony serve`, `php bin/phpunit` : le projet passe par Docker et `composer test`), et la recipe de `doctrine-migrations-bundle` pour Symfony 8.2, qui déplace les migrations sous `App\Migrations` : la base, qui enregistre chaque migration jouée sous son nom complet, les rejouerait toutes. La recipe de `symfony/security-csrf` est enregistrée dans `symfony.lock` sans son fichier `csrf_protection.yaml` : l'API, sans état, n'a ni formulaire ni session.
 - `config/reference.php` et `config/schema.json` (options des bundles et leur schéma, lu par les éditeurs grâce à la première ligne des fichiers de `config/packages/`) sont régénérés en dev : les commiter avec la mise à jour qui les change.
 
 ## Configuration (dev)
@@ -62,8 +62,10 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié |
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
-| `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon` en IRI). Le reste suit les droits du webtoon du titre |
-| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon` en IRI : un id seul ne trouve rien). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
+| `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
+| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon`). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
+
+Filtres de relation (`reader`, `webtoon` de `/webtoon_users` et `/webtoon_titles`, `IriFilter`) : seule une IRI est acceptée (`/users/12`) ; un id seul, une valeur vide ou un texte ne trouvent rien, alors que les autres filtres ignorent une valeur vide.
 
 ## Listing `GET /webtoons`
 Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y est ignoré).
