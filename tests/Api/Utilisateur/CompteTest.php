@@ -8,6 +8,7 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 #[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session (POST /token/refresh)')]
 final class CompteTest extends ApiTestCase
@@ -15,9 +16,9 @@ final class CompteTest extends ApiTestCase
     /**
      * @param array<string, mixed> $donnees
      */
-    private function inscription(array $donnees): void
+    private function inscription(array $donnees): ResponseInterface
     {
-        $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
     }
 
     private function utilisateur(string $login): ?User
@@ -71,6 +72,16 @@ final class CompteTest extends ApiTestCase
         foreach (['login', 'email', 'password'] as $champ) {
             $this->inscription([$champ => '']);
             $this->assertResponseStatusCodeSame(422);
+        }
+    }
+
+    #[TestDox('Un login ou un email qui n’est pas un texte : 422, avec la violation sur ce champ')]
+    public function testInscriptionMauvaisType(): void
+    {
+        foreach (['login' => ['x'], 'email' => 123] as $champ => $valeur) {
+            $reponse = $this->inscription([$champ => $valeur]);
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertContains($champ, array_column($reponse->toArray(false)['violations'] ?? [], 'propertyPath'), 'Champ : '.$champ);
         }
     }
 
