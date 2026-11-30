@@ -43,7 +43,7 @@ docker compose exec php composer test                             # tests PHPUni
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Repository/WebtoonRepository.php` : requêtes du listing.
 - `src/Serializer/` :
-  - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai seulement pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), jamais pour un modérateur, qui hors administration n'a que les droits d'un utilisateur ;
+  - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
   - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
 - `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
 - `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, lien vers `FRONTEND_URL` valable 1 h ; les deux utilisent `User.resetToken`.
