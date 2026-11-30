@@ -62,11 +62,11 @@ docker compose exec php composer ci     # vérifications
 docker compose exec php composer test   # tests
 ```
 
-Les tests ont besoin d'un compte MariaDB qui peut créer la base de test : voir la section « Tests » du [`CLAUDE.md`](CLAUDE.md).
+Les tests ont besoin d'un compte MariaDB qui peut créer la base de test : voir la section « Configuration (dev) » du [`CLAUDE.md`](CLAUDE.md).
 
 ## Livraison
 
-Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans les sections « Publication et déploiement » et « Livraison » du [`CLAUDE.md`](CLAUDE.md).
+Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans le [skill `ci-livraison`](https://github.com/remi-leconte/dramatoons-workspace/blob/main/.claude/skills/ci-livraison/SKILL.md) du dépôt `dramatoons-workspace`.
 
 ## Projet Dramatoons
 
