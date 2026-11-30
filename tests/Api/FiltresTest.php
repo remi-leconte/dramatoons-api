@@ -132,7 +132,7 @@ final class FiltresTest extends ApiTestCase
         $this->assertSame($logins, array_column($reponse->toArray()['member'], 'login'));
     }
 
-    #[TestDox('Suivis : par lecteur et par webtoon, en IRI ou en id, et les deux ensemble')]
+    #[TestDox('Suivis : par lecteur et par webtoon (IRI), et les deux ensemble')]
     public function testRechercheSuivis(): void
     {
         $webtoon = WebtoonFactory::new()->publie()->create();
@@ -143,16 +143,12 @@ final class FiltresTest extends ApiTestCase
         WebtoonUserFactory::createOne();
         $moderateur = UserFactory::new()->moderateur()->create();
 
-        foreach (['/users/'.$lecteur->getId(), (string) $lecteur->getId()] as $valeur) {
-            [$ids, $total] = $this->liste($moderateur, '/webtoon_users', ['reader' => $valeur]);
-            $this->assertEqualsCanonicalizing([$suivi->getId(), $memeLecteur->getId()], $ids, 'Lecteur : '.$valeur);
-            $this->assertSame(2, $total);
-        }
+        [$ids, $total] = $this->liste($moderateur, '/webtoon_users', ['reader' => '/users/'.$lecteur->getId()]);
+        $this->assertEqualsCanonicalizing([$suivi->getId(), $memeLecteur->getId()], $ids);
+        $this->assertSame(2, $total);
 
-        foreach (['/webtoons/'.$webtoon->getId(), (string) $webtoon->getId()] as $valeur) {
-            [$ids] = $this->liste($moderateur, '/webtoon_users', ['webtoon' => $valeur]);
-            $this->assertEqualsCanonicalizing([$suivi->getId(), $memeWebtoon->getId()], $ids, 'Webtoon : '.$valeur);
-        }
+        [$ids] = $this->liste($moderateur, '/webtoon_users', ['webtoon' => '/webtoons/'.$webtoon->getId()]);
+        $this->assertEqualsCanonicalizing([$suivi->getId(), $memeWebtoon->getId()], $ids);
 
         $this->assertSame([[$suivi->getId()], 1], $this->liste($moderateur, '/webtoon_users', [
             'reader' => '/users/'.$lecteur->getId(),
@@ -160,7 +156,7 @@ final class FiltresTest extends ApiTestCase
         ]));
     }
 
-    #[TestDox('Titres : id exact, titre partiel, webtoon en IRI ou en id')]
+    #[TestDox('Titres : id exact, titre partiel, webtoon (IRI)')]
     public function testRechercheTitres(): void
     {
         $webtoon = WebtoonFactory::createOne();
@@ -174,12 +170,10 @@ final class FiltresTest extends ApiTestCase
         [$ids] = $this->liste($moderateur, '/webtoon_titles', ['title' => 'filtre']);
         $this->assertEqualsCanonicalizing([$titre->getId(), $ailleurs->getId()], $ids);
 
-        foreach (['/webtoons/'.$webtoon->getId(), (string) $webtoon->getId()] as $valeur) {
-            [$ids] = $this->liste($moderateur, '/webtoon_titles', ['webtoon' => $valeur]);
-            $this->assertContains($titre->getId(), $ids, 'Webtoon : '.$valeur);
-            $this->assertContains($autre->getId(), $ids, 'Webtoon : '.$valeur);
-            $this->assertNotContains($ailleurs->getId(), $ids, 'Webtoon : '.$valeur);
-        }
+        [$ids] = $this->liste($moderateur, '/webtoon_titles', ['webtoon' => '/webtoons/'.$webtoon->getId()]);
+        $this->assertContains($titre->getId(), $ids);
+        $this->assertContains($autre->getId(), $ids);
+        $this->assertNotContains($ailleurs->getId(), $ids);
     }
 
     #[TestDox('Les droits d’accès passent avant les filtres : 401 sans connexion, 403 sans le rôle, même avec un filtre valide ou invalide')]
@@ -227,7 +221,7 @@ final class FiltresTest extends ApiTestCase
      */
     public static function filtresVides(): iterable
     {
-        foreach (['/users' => ['id', 'login', 'email', 'roles'], '/webtoon_users' => ['reader', 'webtoon'], '/webtoon_titles' => ['id', 'title', 'webtoon']] as $url => $filtres) {
+        foreach (['/users' => ['id', 'login', 'email', 'roles'], '/webtoon_titles' => ['id', 'title']] as $url => $filtres) {
             foreach ($filtres as $filtre) {
                 yield $url.' ?'.$filtre.'=' => [$url, $filtre];
             }
@@ -260,14 +254,15 @@ final class FiltresTest extends ApiTestCase
     }
 
     #[DataProvider('relations')]
-    #[TestDox('$url : le filtre $filtre ne trouve rien, sans erreur, pour une valeur qui ne désigne aucune ressource')]
+    #[TestDox('$url : le filtre $filtre n’accepte que l’IRI d’une ressource existante ; toute autre valeur (id seul, vide, texte) ne trouve rien, sans erreur')]
     public function testFiltreDeRelation(string $url, string $filtre, string $prefixe): void
     {
         WebtoonTitleFactory::createOne();
-        WebtoonUserFactory::createOne();
+        $suivi = WebtoonUserFactory::createOne();
+        $idExistant = (string) ('reader' === $filtre ? $suivi->getReader()->getId() : $suivi->getWebtoon()->getId());
         $moderateur = UserFactory::new()->moderateur()->create();
 
-        foreach (['999999999', 'abc', '/autre/12', $prefixe.'999999999', $prefixe.'abc'] as $valeur) {
+        foreach ([$idExistant, '', '999999999', 'abc', '/autre/12', $prefixe.'999999999', $prefixe.'abc'] as $valeur) {
             $this->assertSame([[], 0], $this->liste($moderateur, $url, [$filtre => $valeur]), 'Valeur : '.$valeur);
         }
     }

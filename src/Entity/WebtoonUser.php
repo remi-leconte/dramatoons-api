@@ -9,9 +9,7 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\QueryParameter;
-use Symfony\Component\TypeInfo\Type\ObjectType;
-use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
-use ApiPlatform\State\ParameterProvider\IriConverterParameterProvider;
+use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
 use App\State\WebtoonUserProcessor;
 use App\Repository\WebtoonUserRepository;
 use Doctrine\ORM\Mapping as ORM;
@@ -33,11 +31,9 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new GetCollection(
             security: "is_granted('ROLE_MODO')",
-            // Le convertisseur change une IRI (/users/12) en objet, et ExactFilter accepte aussi l'id seul : IriFilter échouerait (500)
-            // sur toute autre valeur qu'une IRI. Le type déclaré fait ignorer une valeur vide, comme les autres filtres
             parameters: [
-                'reader' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(User::class)),
-                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(Webtoon::class)),
+                'reader' => new QueryParameter(filter: new IriFilter()),
+                'webtoon' => new QueryParameter(filter: new IriFilter()),
             ]
         ),
         new Get(

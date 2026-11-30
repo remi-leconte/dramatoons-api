@@ -11,9 +11,8 @@ use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\QueryParameter;
 use Symfony\Component\TypeInfo\Type\BuiltinType;
 use Symfony\Component\TypeInfo\TypeIdentifier;
-use Symfony\Component\TypeInfo\Type\ObjectType;
 use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
-use ApiPlatform\State\ParameterProvider\IriConverterParameterProvider;
+use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
 use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use App\Repository\WebtoonTitleRepository;
 use Doctrine\ORM\Mapping as ORM;
@@ -28,8 +27,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             parameters: [
                 'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'title' => new QueryParameter(filter: new PartialSearchFilter()),
-                // Même filtre de relation que dans WebtoonUser
-                'webtoon' => new QueryParameter(filter: new ExactFilter(), provider: IriConverterParameterProvider::class, nativeType: new ObjectType(Webtoon::class)),
+                'webtoon' => new QueryParameter(filter: new IriFilter()),
             ]
         ),
         new Get(security: "is_granted('WEBTOON_VIEW', object.getWebtoon())"),
