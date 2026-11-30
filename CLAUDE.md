@@ -74,7 +74,7 @@ Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y 
 - **Cache Redis à tags** : ids et total seulement, 10 jours ; `webtoons_list` (écriture sur un webtoon ou un titre) et `user_{id}` (écriture d'un suivi).
 
 ## Tests
-PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test, puis lance PHPUnit.
+PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test (ses clés contiennent des ids que la base recréée réutilise), puis lance PHPUnit.
 - `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `reponseComparable()`.
 - `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data` ; `avecMotDePasse()` pour un compte qui se connecte par `/login`. La base est remise à vide après chaque test (DAMA).
 - Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), ou `jetonDuMail()`.
