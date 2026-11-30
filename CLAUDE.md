@@ -43,7 +43,7 @@ docker compose exec php composer test                             # tests PHPUni
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Repository/WebtoonRepository.php` : requêtes du listing.
 - `src/Serializer/` :
-  - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu ;
+  - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai seulement pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), jamais pour un modérateur, qui hors administration n'a que les droits d'un utilisateur ;
   - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
 - `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
 - `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, lien vers `FRONTEND_URL` valable 1 h ; les deux utilisent `User.resetToken`.
@@ -58,25 +58,26 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /token/refresh` `{refresh_token}` | Nouveau `token` et nouveau `refresh_token` ; l'ancien n'est plus valable |
 | `GET /me` | Connecté : `id`, `email`, `username`, `total` (taille de la bibliothèque) |
 | `/users` | Liste : admin (filtres `id`, `login`, `email`, `roles`, tri `order[…]`). Détail : connecté (`login`, `role`, `created` ; le reste au propriétaire et à l'admin). `POST` = inscription. `PATCH`, `DELETE` : admin ou soi-même |
-| `POST /users/verify`, `/users/resend-verification` | Validation de l'email ; `resend-verification` répond pareil pour toute adresse |
+| `POST /users/verify`, `/users/resend-verification` | Validation de l'email ; `resend-verification` répond pareil pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
 | `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié |
-| `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` et `image` ne sont pas modifiables par le client |
+| `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
 | `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
-| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon`). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. Un suivi vide est refusé (422) : le front le supprime |
+| `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon`). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
 
 ## Listing `GET /webtoons`
 Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y est ignoré).
 - **`mode`** (obligatoire, sinon réponse vide) : `bibliotheque` (suivis avec un état, un chapitre non nul ou une note, et dépubliés créés par l'utilisateur), `catalogue` et `search` (publiés), `ext` (comme `bibliotheque`, pour l'extension), `admin` (tous, à partir de MODO, sinon bibliothèque).
 - **Filtres** : `title` (titre principal ou secondaire), `status[]` et `exclude_status[]` (état du suivi), `statusWebtoon` (`completed` ou `ongoing`), en mode admin `id` et `publish=false`.
-- **Tri** : `sortBy` = `added` (défaut), `title`, `rating`, `user_rating`, `user_updated` (dernière modification du suivi, ou du webtoon sans date de suivi), `id`, `status`, `publish`, `updated` ; `sortOrder` = `ASC` ou `DESC` (défaut). Ex aequo rangés par `id`, pour une pagination stable.
+- **Tri** : `sortBy` = `added` (défaut), `title`, `rating`, `user_rating`, `user_updated` (bibliothèque et extension : dernière modification du suivi, ou du webtoon sans date de suivi ; ailleurs, comme `added`), `id`, `status`, `publish`, `updated` ; `sortOrder` = `ASC` ou `DESC` (casse ignorée ; `DESC` par défaut et pour toute autre valeur). Ex aequo rangés par `id`, pour une pagination stable.
 - **Pagination** : `page`, `itemsPerPage` (20), `pagination=false`. Chaque webtoon porte `userProgress`, le suivi de l'utilisateur courant.
 - **Cache Redis à tags** : ids et total seulement, 10 jours ; `webtoons_list` (écriture sur un webtoon ou un titre) et `user_{id}` (écriture d'un suivi).
 
 ## Tests
 PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test, puis lance PHPUnit.
 - `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `reponseComparable()`.
-- `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data`. La base est remise à vide après chaque test (DAMA).
+- `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data` ; `avecMotDePasse()` pour un compte qui se connecte par `/login`. La base est remise à vide après chaque test (DAMA).
+- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), ou `jetonDuMail()`.
 - Un écart connu entre une règle et le code n'est pas supprimé : le test appelle `markTestIncomplete()` avec l'écart et son ticket.
 
 ## Git
