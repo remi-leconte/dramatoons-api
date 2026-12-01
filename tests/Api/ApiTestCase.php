@@ -75,7 +75,7 @@ abstract class ApiTestCase extends BaseApiTestCase
         $mail = $this->getMailerMessage();
         $this->assertInstanceOf(Email::class, $mail);
         $this->assertEmailAddressContains($mail, 'To', $destinataire);
-        $this->assertSame(1, preg_match('#'.preg_quote($chemin, '#').'\?token=([0-9a-f]+)#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien '.$chemin);
+        $this->assertSame(1, preg_match('#'.preg_quote($chemin, '#').'\?token=([0-9A-Za-z]+)#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien '.$chemin);
 
         return $lien[1];
     }

@@ -10,6 +10,8 @@ use App\Repository\UserRepository;
 use App\Service\UserMailer;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use SymfonyCasts\Bundle\ResetPassword\Exception\TooManyPasswordRequestsException;
+use SymfonyCasts\Bundle\ResetPassword\ResetPasswordHelperInterface;
 
 #[ApiResource]
 #[Post(
@@ -20,7 +22,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     openapi: new \ApiPlatform\OpenApi\Model\Operation(
         tags: ['User'],
         summary: 'Demande de réinitialisation de mot de passe.',
-        description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération.'
+        description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail.'
     )
 )]
 final class ForgotPassword implements ProcessorInterface
@@ -32,7 +34,8 @@ final class ForgotPassword implements ProcessorInterface
 
     public function __construct(
         private ?UserRepository $userRepository = null,
-        private ?UserMailer $userMailer = null
+        private ?UserMailer $userMailer = null,
+        private ?ResetPasswordHelperInterface $resetPasswordHelper = null
     ) {}
 
     /**
@@ -46,7 +49,14 @@ final class ForgotPassword implements ProcessorInterface
             return $data;
         }
 
-        $this->userMailer->sendForgotPasswordEmail($user);
+        try {
+            $jeton = $this->resetPasswordHelper->generateResetToken($user);
+        } catch (TooManyPasswordRequestsException) {
+            // Même réponse qu'un envoi : ne pas révéler que l'adresse a un compte
+            return $data;
+        }
+
+        $this->userMailer->sendForgotPasswordEmail($user, $jeton);
 
         return $data;
     }
