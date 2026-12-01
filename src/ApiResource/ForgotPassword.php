@@ -52,7 +52,8 @@ final class ForgotPassword implements ProcessorInterface
         try {
             $jeton = $this->resetPasswordHelper->generateResetToken($user);
         } catch (TooManyPasswordRequestsException) {
-            // Même réponse qu'un envoi : ne pas révéler que l'adresse a un compte
+            // Même réponse qu'un envoi : ne pas révéler que l'adresse a un compte. Vaut aussi pour l'envoi par un
+            // administrateur, qui ne sait donc pas qu'aucun email n'est parti
             return $data;
         }
 
