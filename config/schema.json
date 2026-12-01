@@ -2992,11 +2992,13 @@
                 "properties": {
                     "ttl": {
                         "$ref": "#/$defs/types/integer",
+                        "minimum": 1,
                         "default": 2592000,
                         "description": "How long a refresh token lasts, in seconds, for all authenticators. There is no value meaning never: a token is valid until this many seconds after it was issued, so a long lived one is a large number, 315360000 being ten years."
                     },
                     "max_tokens_per_user": {
                         "$ref": "#/$defs/types/integer_null",
+                        "minimum": 1,
                         "default": null,
                         "description": "How many refresh tokens a user may hold at once. Each login stores one, so this is a limit on signed-in devices: signing in beyond it revokes the session that has gone longest without being refreshed. Unlimited when not set."
                     },
@@ -3018,6 +3020,11 @@
                     "refresh_token_class": {
                         "$ref": "#/$defs/types/scalar",
                         "description": "Set the refresh token class to use"
+                    },
+                    "block_previous_jwt": {
+                        "$ref": "#/$defs/types/boolean",
+                        "default": false,
+                        "description": "Blocks the JWT a refresh replaces, when the request carried one that still parses. Needs LexikJWTAuthenticationBundle's blocklist_token turned on. A JWT that has already expired is left alone, since it is refused everywhere already."
                     },
                     "hash_tokens": {
                         "anyOf": [
@@ -3047,6 +3054,133 @@
                             "accept_stored_in_the_clear": true
                         },
                         "description": "Stores the hash of a refresh token instead of the token, so a copy of the database cannot be used to refresh. Off by default."
+                    },
+                    "max_session_lifetime": {
+                        "$ref": "#/$defs/types/integer_null",
+                        "minimum": 1,
+                        "default": null,
+                        "description": "How long a chain of refreshes may go on for, in seconds, whatever \"ttl\" says. A ttl that starts over on every rotation means a session can be kept alive indefinitely by using it; this is the ceiling on that. Null, the default, leaves chains unbounded. Needs a token class with families."
+                    },
+                    "block_jwts_on_revocation": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "cache": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "default": "cache.app",
+                                        "description": "The PSR-6 pool the revocation marks are kept in. Read on every authenticated request, so a fast one, and shared between your processes: a local pool leaves a revoked user signed in wherever the mark did not reach."
+                                    },
+                                    "ttl": {
+                                        "$ref": "#/$defs/types/integer",
+                                        "minimum": 1,
+                                        "default": 3600,
+                                        "description": "How long a revocation mark is kept, in seconds. It only has to outlive the JWTs issued before it, so this must be at least your lexik_jwt_authentication.token_ttl. Shorter and the oldest of those tokens start being accepted again."
+                                    },
+                                    "user_claim": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "default": "username",
+                                        "description": "The payload claim carrying the user, which is Lexik's \"user_id_claim\". A payload without it is left to the rest of the verification rather than refused."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false,
+                            "cache": "cache.app",
+                            "ttl": 3600,
+                            "user_claim": "username"
+                        },
+                        "description": "Refuses the JWTs already issued to a user when their refresh tokens are revoked with revokeAllForUser(). Off by default. Without it a password reset takes the refresh tokens away and leaves every JWT working until it expires."
+                    },
+                    "rate_limiter": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "limiter": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "description": "The limiter service to consume from, as a service id: a limiter named \"refresh\" under framework.rate_limiter is the service \"limiter.refresh\"."
+                                    },
+                                    "key": {
+                                        "anyOf": [
+                                            {
+                                                "enum": [
+                                                    "ip",
+                                                    "token"
+                                                ]
+                                            },
+                                            {
+                                                "$ref": "#/$defs/types/param"
+                                            }
+                                        ],
+                                        "default": "ip",
+                                        "description": "What the requests are counted against. \"ip\" protects the endpoint but makes everyone behind one address share an allowance; \"token\" gives each session its own, which bounds how fast a session may refresh and does nothing about a caller arriving with a different token every time."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false,
+                            "key": "ip"
+                        },
+                        "description": "Bounds how often the refresh endpoint will answer. Off by default. Needs symfony/rate-limiter and a limiter configured under framework.rate_limiter."
+                    },
+                    "reuse_detection": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/types/object_null",
+                                "properties": {
+                                    "enabled": {
+                                        "$ref": "#/$defs/types/boolean",
+                                        "default": false
+                                    },
+                                    "cache": {
+                                        "$ref": "#/$defs/types/scalar",
+                                        "default": "cache.app",
+                                        "description": "The PSR-6 pool the spent tokens are remembered in. Has to be shared between your processes: a local pool only catches a replay that reaches the machine which issued the token."
+                                    },
+                                    "ttl": {
+                                        "$ref": "#/$defs/types/integer",
+                                        "minimum": 1,
+                                        "default": 2592000,
+                                        "description": "How long a spent token stays recognisable, in seconds. Shorter than the refresh token ttl leaves a window in which a replay looks like an ordinary wrong token, so it defaults to the same 30 days."
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": [
+                                    "boolean"
+                                ]
+                            }
+                        ],
+                        "default": {
+                            "enabled": false,
+                            "cache": "cache.app",
+                            "ttl": 2592000
+                        },
+                        "description": "Recognises a single-use refresh token being presented after it was spent, and revokes the whole chain it belonged to. Off by default. Needs \"single_use\" and a token class with families."
                     },
                     "api_platform": {
                         "anyOf": [
@@ -3085,6 +3219,11 @@
                         "$ref": "#/$defs/types/scalar",
                         "default": null,
                         "description": "Set the DBAL connection to use for direct database access. Mutually exclusive with object_manager."
+                    },
+                    "cache_pool": {
+                        "$ref": "#/$defs/types/scalar",
+                        "default": null,
+                        "description": "Store the tokens in a PSR-6 pool instead of a database, as a service id. Expiry is then the pool's job, so nothing has to be scheduled to clear them. It cannot list or revoke a user's sessions, which rules out max_tokens_per_user, reuse detection and gesdinet:jwt:revoke. Mutually exclusive with object_manager and dbal_connection."
                     },
                     "dbal_table_name": {
                         "$ref": "#/$defs/types/scalar",
@@ -6258,8 +6397,7 @@
                                     "properties": {
                                         "check_path": {
                                             "$ref": "#/$defs/types/scalar",
-                                            "default": "/login_check",
-                                            "description": "The path the refresh endpoint answers on, as a path or a route name. It has to be the route you defined for refreshing: the authenticator only takes over requests matching it, and one left at this default never sees them, which surfaces as the router reporting that the route has no controller."
+                                            "description": "The path the refresh endpoint answers on, as a path or a route name. The authenticator only takes over requests matching it, so it has to be the route you defined for refreshing."
                                         },
                                         "provider": {
                                             "$ref": "#/$defs/types/scalar"
@@ -6274,6 +6412,54 @@
                                             "$ref": "#/$defs/types/boolean",
                                             "default": true,
                                             "description": "When enabled, the refresh token will be invalided on logout."
+                                        },
+                                        "ttl": {
+                                            "$ref": "#/$defs/types/integer_null",
+                                            "minimum": 1,
+                                            "default": null,
+                                            "description": "How long a refresh token issued on this firewall lasts, in seconds. Falls back to the bundle's \"ttl\"."
+                                        },
+                                        "ttl_update": {
+                                            "$ref": "#/$defs/types/boolean_null",
+                                            "default": null,
+                                            "description": "Whether using a refresh token on this firewall starts its ttl over. Falls back to the bundle's \"ttl_update\"."
+                                        },
+                                        "token_parameter_name": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": null,
+                                            "description": "The request parameter carrying the refresh token on this firewall. Falls back to the bundle's \"token_parameter_name\"."
+                                        },
+                                        "single_use": {
+                                            "$ref": "#/$defs/types/boolean_null",
+                                            "default": null,
+                                            "description": "Whether a refresh on this firewall replaces the token it used. Falls back to the bundle's \"single_use\"."
+                                        },
+                                        "single_use_ttl_update": {
+                                            "$ref": "#/$defs/types/boolean_null",
+                                            "default": null,
+                                            "description": "Whether a token issued in place of a single use one on this firewall starts its ttl over. Falls back to the bundle's \"single_use_ttl_update\"."
+                                        },
+                                        "max_session_lifetime": {
+                                            "$ref": "#/$defs/types/integer_null",
+                                            "minimum": 1,
+                                            "default": null,
+                                            "description": "How long a chain of refreshes on this firewall may go on for, in seconds. Falls back to the bundle's \"max_session_lifetime\"."
+                                        },
+                                        "max_tokens_per_user": {
+                                            "$ref": "#/$defs/types/integer_null",
+                                            "minimum": 1,
+                                            "default": null,
+                                            "description": "How many refresh tokens a user may hold at once on this firewall. Falls back to the bundle's \"max_tokens_per_user\"."
+                                        },
+                                        "return_expiration": {
+                                            "$ref": "#/$defs/types/boolean_null",
+                                            "default": null,
+                                            "description": "Whether the response on this firewall carries the token expiry. Falls back to the bundle's \"return_expiration\"."
+                                        },
+                                        "return_expiration_parameter_name": {
+                                            "$ref": "#/$defs/types/scalar",
+                                            "default": null,
+                                            "description": "The response field carrying the expiry on this firewall. Falls back to the bundle's \"return_expiration_parameter_name\"."
                                         }
                                     },
                                     "additionalProperties": false
