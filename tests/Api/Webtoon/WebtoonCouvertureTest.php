@@ -113,6 +113,20 @@ final class WebtoonCouvertureTest extends ApiTestCase
         $this->assertFileDoesNotExist($this->chemin($premiere));
     }
 
+    #[TestDox('Supprimer un webtoon supprime aussi sa couverture du disque')]
+    public function testSuppressionDuWebtoonSupprimeSaCouverture(): void
+    {
+        $createur = UserFactory::createOne();
+        $webtoon = WebtoonFactory::createOne(['creator' => $createur]);
+        $image = $this->envoyer($createur, $webtoon, $this->jpeg())->toArray()['image'];
+        $this->assertFileExists($this->chemin($image));
+
+        $this->client($createur)->request('DELETE', '/webtoons/'.$webtoon->getId());
+
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertFileDoesNotExist($this->chemin($image));
+    }
+
     #[TestDox('Deux webtoons de même titre, ou de titre non latin, ont chacun leur couverture')]
     public function testCouverturesDeWebtoonsDeMemeTitre(): void
     {

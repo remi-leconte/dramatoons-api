@@ -30,7 +30,7 @@
         "symfony/yaml": "8.2.*",
         "twig/extra-bundle": "^2.12|^3.31",
         "twig/twig": "^2.12|^3.31.1",
-        "vich/uploader-bundle": "^2.10.1"
+        "vich/uploader-bundle": "^3.0"
     },
     "config": {
         "allow-plugins": {
