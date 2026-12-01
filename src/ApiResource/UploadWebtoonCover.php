@@ -18,7 +18,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
-use Vich\UploaderBundle\Handler\UploadHandler;
+use Vich\UploaderBundle\Handler\UploadHandlerInterface;
 
 #[ApiResource]
 #[Post(
@@ -58,7 +58,7 @@ final class UploadWebtoonCover implements ProcessorInterface
         private TagAwareCacheInterface $cache,
         private Security $security,
         private ValidatorInterface $validator,
-        private UploadHandler $uploadHandler
+        private UploadHandlerInterface $uploadHandler
     ) {}
 
     /**
