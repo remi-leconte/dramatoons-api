@@ -186,7 +186,7 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
-    #[TestDox('Un jeton de renouvellement émis avant les familles de jetons (sans famille) renouvelle toujours la session, une seule fois')]
+    #[TestDox('Un jeton de renouvellement émis avant les familles de jetons (sans famille) renouvelle toujours la session, une seule fois ; le nouveau jeton a une famille')]
     public function testJetonSansFamille(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
@@ -199,6 +199,8 @@ final class CompteTest extends ApiTestCase
         $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]])->toArray();
         $this->assertResponseIsSuccessful();
         $this->assertArrayHasKey('token', $renouvellement);
+        $this->assertNotNull(static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)
+            ->findOneBy(['refreshToken' => $renouvellement['refresh_token']])->getFamily());
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
         $this->assertResponseIsSuccessful();
