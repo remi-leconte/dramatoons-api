@@ -11,10 +11,6 @@
 controllers:
     resource: routing.controllers
 
-api_refresh:
-    path: /token/refresh
-    methods: [POST]
-
 api_login:
     path: /login
     methods: [POST]
