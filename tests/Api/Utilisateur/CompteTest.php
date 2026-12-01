@@ -186,6 +186,29 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
+    #[TestDox('Un jeton de renouvellement émis avant les familles de jetons (sans famille) renouvelle toujours la session, une seule fois ; le nouveau jeton a une famille')]
+    public function testJetonSansFamille(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertSame(1, static::getContainer()->get('doctrine')->getManager()->createQueryBuilder()
+            ->update(RefreshToken::class, 'r')->set('r.family', 'NULL')->set('r.familyValid', 'NULL')
+            ->where('r.refreshToken = :jeton')->andWhere('r.family IS NOT NULL')->setParameter('jeton', $jeton)
+            ->getQuery()->execute());
+
+        $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]])->toArray();
+        $this->assertResponseIsSuccessful();
+        $this->assertArrayHasKey('token', $renouvellement);
+        $this->assertNotNull(static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)
+            ->findOneBy(['refreshToken' => $renouvellement['refresh_token']])->getFamily());
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
+        $this->assertResponseIsSuccessful();
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+        $this->assertResponseStatusCodeSame(401);
+    }
+
     #[TestDox('Un compte désactivé ne peut plus renouveler sa session : 401')]
     public function testRenouvellementCompteDesactive(): void
     {
