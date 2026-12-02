@@ -5,6 +5,7 @@ namespace App\Tests\Api\Utilisateur;
 use App\Entity\ResetPasswordRequest;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -21,12 +22,15 @@ final class MotDePasseOublieTest extends ApiTestCase
         return $this->jetonDuMail('/reset-password', $email);
     }
 
-    #[TestDox('L’utilisateur saisit son email et reçoit un lien valable 1 h')]
+    #[TestDox('L’utilisateur saisit son email et reçoit un lien valable 1 h, dans un mail qui le salue par son login et l’avertit s’il n’a rien demandé')]
     public function testDemandeDeLien(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::createOne(['login' => 'lecteur']);
 
         $this->demanderLien($utilisateur->getEmail());
+        $mail = $this->getMailerMessage();
+        $this->assertEmailHtmlBodyContains($mail, 'Bonjour lecteur,');
+        $this->assertEmailHtmlBodyContains($mail, 'Si vous n\'avez pas demandé à changer votre mot de passe, ignorez cet email.');
 
         $demande = static::getContainer()->get('doctrine')->getRepository(ResetPasswordRequest::class)->findOneBy(['user' => $utilisateur->getId()]);
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+1 hour'))->getTimestamp(), $demande->getExpiresAt()->getTimestamp(), 60);
@@ -168,5 +172,45 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->client($utilisateur)->request('DELETE', '/users/'.$utilisateur->getId());
 
         $this->assertResponseStatusCodeSame(204);
+    }
+
+    /**
+     * @return iterable<string, array{bool, array<string, string>}>
+     */
+    public static function modificationsDuCompte(): iterable
+    {
+        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test']];
+        yield 'le titulaire change son mot de passe' => [false, ['password' => 'change']];
+        yield 'un administrateur change l’email' => [true, ['email' => 'nouvelle@dramatoons.test']];
+    }
+
+    /**
+     * @param array<string, string> $modification
+     */
+    #[DataProvider('modificationsDuCompte')]
+    #[TestDox('Quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
+    public function testModificationDuCompteInvalideLesLiens(bool $parUnAdministrateur, array $modification): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $jeton = $this->demanderLien($utilisateur->getEmail());
+
+        $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $modification);
+        $this->assertResponseIsSuccessful();
+
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    #[TestDox('Un changement de login seul garde valables les liens de mot de passe oublié')]
+    public function testChangementDeLoginGardeLesLiens(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $jeton = $this->demanderLien($utilisateur->getEmail());
+
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->assertResponseIsSuccessful();
+
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->assertResponseIsSuccessful();
     }
 }
