@@ -79,9 +79,9 @@ Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y 
 
 ## Tests
 PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test (ses clés contiennent des ids que la base recréée réutilise), puis lance PHPUnit.
-- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `reponseComparable()`.
+- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `lienDeVerification()`, `verifier()`, `reponseComparable()`.
 - `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data` ; `avecMotDePasse()` pour un compte qui se connecte par `/login`. La base est remise à vide après chaque test (DAMA).
-- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), ou `jetonDuMail()`.
+- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), `jetonDuMail()` pour le lien de mot de passe oublié, ou `lienDeVerification()` pour celui de vérification de l'email (que `verifier()` envoie à l'API comme le front).
 - Un écart connu entre une règle et le code n'est pas supprimé : le test appelle `markTestIncomplete()` avec l'écart et son ticket.
 
 ## Git
