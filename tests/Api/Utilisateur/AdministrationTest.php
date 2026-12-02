@@ -170,6 +170,6 @@ final class AdministrationTest extends ApiTestCase
 
         $this->post($administrateur, '/users/resend-verification', ['email' => $utilisateur->getEmail()]);
         $this->assertResponseIsSuccessful();
-        $this->jetonDuMail('/verify', $utilisateur->getEmail());
+        $this->lienDeVerification($utilisateur->getEmail());
     }
 }

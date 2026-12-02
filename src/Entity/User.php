@@ -112,12 +112,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Groups(['user:read:owner'])]
     private ?\DateTimeInterface $updated = null;
 
-    #[ORM\Column(name: 'resetTokenExpiration', type: 'datetime_immutable', nullable: true)]
-    private ?\DateTimeInterface $resetTokenExpiration = null;
-
-    #[ORM\Column(name: 'resetToken', length: 255, nullable: true)]
-    private ?string $resetToken = null;
-
     #[ORM\Column(name: 'rememberToken', length: 64, nullable: true)]
     private ?string $rememberToken = null;
 
@@ -257,30 +251,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setUpdated(\DateTimeInterface $updated): static
     {
         $this->updated = $updated;
-
-        return $this;
-    }
-
-    public function getResetTokenExpiration(): ?\DateTimeInterface
-    {
-        return $this->resetTokenExpiration;
-    }
-
-    public function setResetTokenExpiration(?\DateTimeInterface $resetTokenExpiration): static
-    {
-        $this->resetTokenExpiration = $resetTokenExpiration;
-
-        return $this;
-    }
-
-    public function getResetToken(): ?string
-    {
-        return $this->resetToken;
-    }
-
-    public function setResetToken(?string $resetToken): static
-    {
-        $this->resetToken = $resetToken;
 
         return $this;
     }

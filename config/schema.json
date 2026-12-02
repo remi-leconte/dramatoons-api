@@ -9301,6 +9301,17 @@
                 },
                 "additionalProperties": false
             },
+            "symfonycasts_verify_email": {
+                "$ref": "#/$defs/types/object_null",
+                "properties": {
+                    "lifetime": {
+                        "$ref": "#/$defs/types/integer",
+                        "default": 3600,
+                        "description": "The length of time in seconds that a signed URI is valid for after it is created."
+                    }
+                },
+                "additionalProperties": false
+            },
             "twig": {
                 "$ref": "#/$defs/types/object_null",
                 "properties": {
@@ -10624,6 +10635,9 @@
         "symfonycasts_reset_password": {
             "$ref": "#/$defs/nodes/symfonycasts_reset_password"
         },
+        "symfonycasts_verify_email": {
+            "$ref": "#/$defs/nodes/symfonycasts_verify_email"
+        },
         "twig": {
             "$ref": "#/$defs/nodes/twig"
         },
@@ -10701,6 +10715,9 @@
                 "services": true,
                 "symfonycasts_reset_password": {
                     "$ref": "#/$defs/nodes/symfonycasts_reset_password"
+                },
+                "symfonycasts_verify_email": {
+                    "$ref": "#/$defs/nodes/symfonycasts_verify_email"
                 },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
@@ -10789,6 +10806,9 @@
                 "symfonycasts_reset_password": {
                     "$ref": "#/$defs/nodes/symfonycasts_reset_password"
                 },
+                "symfonycasts_verify_email": {
+                    "$ref": "#/$defs/nodes/symfonycasts_verify_email"
+                },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
                 },
@@ -10871,6 +10891,9 @@
                 },
                 "symfonycasts_reset_password": {
                     "$ref": "#/$defs/nodes/symfonycasts_reset_password"
+                },
+                "symfonycasts_verify_email": {
+                    "$ref": "#/$defs/nodes/symfonycasts_verify_email"
                 },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
