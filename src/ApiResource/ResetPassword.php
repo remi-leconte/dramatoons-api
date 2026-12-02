@@ -6,13 +6,16 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\State\ProcessorInterface;
-use App\Repository\UserRepository;
+use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use SymfonyCasts\Bundle\ResetPassword\Exception\ExpiredResetPasswordTokenException;
+use SymfonyCasts\Bundle\ResetPassword\Exception\ResetPasswordExceptionInterface;
+use SymfonyCasts\Bundle\ResetPassword\ResetPasswordHelperInterface;
 
 #[ApiResource]
 #[Post(
@@ -38,7 +41,7 @@ final class ResetPassword implements ProcessorInterface
     private ?string $password = null;
 
     public function __construct(
-        private ?UserRepository $userRepository = null,
+        private ?ResetPasswordHelperInterface $resetPasswordHelper = null,
         private ?UserPasswordHasherInterface $passwordHasher = null,
         private ?EntityManagerInterface $entityManager = null
     ) {}
@@ -48,21 +51,18 @@ final class ResetPassword implements ProcessorInterface
      */
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
-        $user = $this->userRepository->findOneBy(['resetToken' => $data->getToken()]);
-
-        if (!$user) {
+        try {
+            /** @var User $user */
+            $user = $this->resetPasswordHelper->validateTokenAndFetchUser((string) $data->getToken());
+        } catch (ExpiredResetPasswordTokenException) {
+            throw new BadRequestHttpException("Ce jeton de réinitialisation a expiré.");
+        } catch (ResetPasswordExceptionInterface) {
             throw new NotFoundHttpException("Ce jeton de réinitialisation est invalide.");
         }
 
-        $now = new \DateTimeImmutable();
-        if ($user->getResetTokenExpiration() < $now) {
-            throw new BadRequestHttpException("Ce jeton de réinitialisation a expiré.");
-        }
-
-        $hashedPassword = $this->passwordHasher->hashPassword($user, $data->getPassword());
-        $user->setPassword($hashedPassword);
-        $user->setResetToken(null);
-        $user->setResetTokenExpiration(null);
+        // Supprime toutes les demandes du compte : aucun autre lien envoyé ne reste valable
+        $this->resetPasswordHelper->removeResetRequest((string) $data->getToken());
+        $user->setPassword($this->passwordHasher->hashPassword($user, $data->getPassword()));
 
         $this->entityManager->flush();
 

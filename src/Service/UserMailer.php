@@ -6,7 +6,9 @@ use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
+use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Mime\Address;
+use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class UserMailer
@@ -37,20 +39,17 @@ final class UserMailer
         $this->mailer->send($email);
     }
 
-    /**
-     * Génère le token de réinitialisation et envoie l'e-mail de mot de passe oublié.
-     */
-    public function sendForgotPasswordEmail(User $user): void
+    public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
     {
-        $user->setResetToken(bin2hex(random_bytes(32)));
-        $user->setResetTokenExpiration((new \DateTimeImmutable())->modify('+1 hour'));
-        $this->em->flush();
-
-        $email = (new Email())
+        $email = (new TemplatedEmail())
             ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
             ->to($user->getEmail())
             ->subject('Réinitialisation de votre mot de passe')
-            ->html(sprintf('Cliquez ici pour changer votre mot de passe : %s/reset-password?token=%s', $this->frontendUrl, $user->getResetToken()));
+            ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
+            ->context([
+                'utilisateur' => $user,
+                'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
+            ]);
 
         $this->mailer->send($email);
     }

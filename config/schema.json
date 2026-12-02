@@ -9276,6 +9276,31 @@
                     "named_serializers": []
                 }
             },
+            "symfonycasts_reset_password": {
+                "$ref": "#/$defs/types/object_null",
+                "properties": {
+                    "request_password_repository": {
+                        "$ref": "#/$defs/types/scalar",
+                        "description": "A class that implements ResetPasswordRequestRepositoryInterface - usually your ResetPasswordRequestRepository."
+                    },
+                    "lifetime": {
+                        "$ref": "#/$defs/types/integer",
+                        "default": 3600,
+                        "description": "The length of time in seconds that a password reset request is valid for after it is created."
+                    },
+                    "throttle_limit": {
+                        "$ref": "#/$defs/types/integer",
+                        "default": 3600,
+                        "description": "Another password reset cannot be made faster than this throttle time in seconds."
+                    },
+                    "enable_garbage_collection": {
+                        "$ref": "#/$defs/types/boolean",
+                        "default": true,
+                        "description": "Enable/Disable automatic garbage collection."
+                    }
+                },
+                "additionalProperties": false
+            },
             "twig": {
                 "$ref": "#/$defs/types/object_null",
                 "properties": {
@@ -10596,6 +10621,9 @@
         "serializer": {
             "$ref": "#/$defs/nodes/serializer"
         },
+        "symfonycasts_reset_password": {
+            "$ref": "#/$defs/nodes/symfonycasts_reset_password"
+        },
         "twig": {
             "$ref": "#/$defs/nodes/twig"
         },
@@ -10671,6 +10699,9 @@
                     "$ref": "#/$defs/nodes/serializer"
                 },
                 "services": true,
+                "symfonycasts_reset_password": {
+                    "$ref": "#/$defs/nodes/symfonycasts_reset_password"
+                },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
                 },
@@ -10755,6 +10786,9 @@
                     "$ref": "#/$defs/nodes/serializer"
                 },
                 "services": true,
+                "symfonycasts_reset_password": {
+                    "$ref": "#/$defs/nodes/symfonycasts_reset_password"
+                },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
                 },
@@ -10834,6 +10868,9 @@
                 },
                 "serializer": {
                     "$ref": "#/$defs/nodes/serializer"
+                },
+                "symfonycasts_reset_password": {
+                    "$ref": "#/$defs/nodes/symfonycasts_reset_password"
                 },
                 "twig": {
                     "$ref": "#/$defs/nodes/twig"
