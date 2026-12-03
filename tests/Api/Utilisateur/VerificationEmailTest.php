@@ -19,6 +19,10 @@ final class VerificationEmailTest extends ApiTestCase
     /**
      * Paramètres d'un lien correctement signé pour ce compte, d'échéance choisie : les liens du mail ont tous la même
      * échéance dans la même seconde, que le bundle lit avec time(), qu'une horloge simulée ne change pas.
+     *
+     * La signature porte une expiration de Symfony (2 h), parce que Symfony 8.2 déprécie une signature sans expiration ;
+     * 2 h dépasse toute échéance testée, donc seule celle du bundle (`expires`) décide. Ces liens ont ainsi un paramètre
+     * `_expiration` de plus que ceux du mail, signé avec les autres : il ne change pas ce que vérifient les tests.
      */
     private function lienSigne(User $utilisateur, int $echeance): string
     {
