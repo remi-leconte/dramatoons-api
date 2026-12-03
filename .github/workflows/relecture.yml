@@ -219,10 +219,11 @@ jobs:
         run: |
           # Tours de remarques mineures encore bloquants (skill ci-livraison, « Relecture IA »), recalculés à partir de la
           # marque de gravité des relectures précédentes de la PR. Seuls les commentaires de ce workflow comptent :
-          # n'importe qui peut écrire un commentaire qui imite la marque
+          # n'importe qui peut écrire un commentaire qui imite la marque. Seule la dernière marque d'un commentaire est celle
+          # du workflow : le texte du relecteur, qui la précède, peut en citer une
           gravites=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .body
-              | capture("<!-- relecture-ia gravite=(?<g>[a-z]+) -->") | .g')
+              | [capture("<!-- relecture-ia gravite=(?<g>[a-z]+) -->"; "g")] | last // empty | .g')
           compteur=2
           for precedente in $gravites; do
             case $precedente in
@@ -231,14 +232,20 @@ jobs:
             esac
           done
 
-          bloquantes=$(jq '[.remarques[] | select(.gravite == "bloquante")] | length' <<<"$RESULTAT")
+          # Un résultat absent ou mal formé ne doit jamais donner un check vert
+          if ! jq -e '(.resume | type == "string") and (.remarques | type == "array")' <<<"$RESULTAT" >/dev/null; then
+            echo "::error::Résultat de la relecture absent ou mal formé"
+            exit 1
+          fi
+          # Une gravité inattendue compte comme bloquante
+          bloquantes=$(jq '[.remarques[] | select(.gravite != "mineure")] | length' <<<"$RESULTAT")
           mineures=$(jq '[.remarques[] | select(.gravite == "mineure")] | length' <<<"$RESULTAT")
           if (( bloquantes > 0 )); then
             gravite=bloquante verdict=BLOQUÉE publiees=.remarques restants=2
           elif (( mineures > 0 && compteur > 0 )); then
             gravite=mineure verdict=BLOQUÉE publiees=.remarques restants=$(( compteur - 1 ))
           elif (( mineures > 0 )); then
-            # Plus aucun tour de remarques mineures : la PR passe, et elles ne sont pas publiées
+            # Plus aucun tour de remarques mineures : la PR passe, et le commentaire ne les cite pas
             gravite=mineure verdict=VALIDÉE publiees='[]' restants=0
           else
             gravite=aucune verdict=VALIDÉE publiees='[]' restants=$compteur
