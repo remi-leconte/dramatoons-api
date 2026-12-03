@@ -43,6 +43,8 @@ final class UserVerification implements ProcessorInterface
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
         $request = $this->requestStack->getCurrentRequest();
+        // Limite acceptée : un id qui n'est pas un entier (lien modifié à la main) est refusé en 400 par getInt(), et non
+        // en 404 comme un autre lien invalide
         $user = $this->userRepository->find($request->query->getInt('id'));
 
         if (!$user) {
