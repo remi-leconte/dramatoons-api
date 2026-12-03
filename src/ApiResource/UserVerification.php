@@ -49,6 +49,8 @@ final class UserVerification implements ProcessorInterface
             throw new NotFoundHttpException('Ce lien de vérification est invalide.');
         }
 
+        // Limite acceptée : rien n'est enregistré, donc un lien envoyé à une ancienne adresse redevient valable, jusqu'à
+        // son échéance, si le compte reprend cette adresse
         try {
             $this->verifyEmailHelper->validateEmailConfirmationFromRequest($request, (string) $user->getId(), $user->getEmail());
         } catch (ExpiredSignatureException) {
