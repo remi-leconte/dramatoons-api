@@ -21,11 +21,12 @@ use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
     name: self::ROUTE,
     processor: UserVerification::class,
     input: false,
-    normalizationContext: ['groups' => ['user:read']],
+    // Appel anonyme avec un lien réutilisable : la réponse ne dit rien du compte
+    output: false,
     openapi: new \ApiPlatform\OpenApi\Model\Operation(
         tags: ['User'],
         summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-        description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
+        description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
     )
 )]
 final class UserVerification implements ProcessorInterface
@@ -59,6 +60,6 @@ final class UserVerification implements ProcessorInterface
         $user->setVerified(true);
         $this->entityManager->flush();
 
-        return $user;
+        return null;
     }
 }

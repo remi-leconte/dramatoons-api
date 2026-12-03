@@ -55,17 +55,15 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertEmailHtmlBodyContains($this->getMailerMessage(), 'Si vous n\'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.');
     }
 
-    #[TestDox('Le lien vérifie l’email et ne renvoie que les informations publiques du compte ; réutilisé dans l’heure, il redit que l’email est vérifié')]
+    #[TestDox('Le lien vérifie l’email et la réponse (204) ne dit rien du compte ; réutilisé dans l’heure, il redit que l’email est vérifié')]
     public function testVerification(): void
     {
         $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
         $lien = $this->lienDeVerification('nouveau@dramatoons.test');
 
-        $reponse = $this->verifier($lien)->toArray();
-        $this->assertResponseIsSuccessful();
-        $this->assertSame('nouveau', $reponse['login']);
-        // Le lien est réutilisable et l'appel anonyme : la réponse ne contient que les informations publiques du compte
-        $this->assertSame([], array_intersect(array_keys($reponse), ['email', 'roles', 'verified', 'password', 'publish', 'lastLogin', 'updated']));
+        $reponse = $this->verifier($lien);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame('', $reponse->getContent());
         $this->assertTrue(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->isVerified());
 
         $this->verifier($lien);
