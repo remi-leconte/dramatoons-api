@@ -1,6 +1,7 @@
 name: Relecture
 
-# Relecture IA de chaque PR vers une release : un check rouge à la moindre remarque, publiée en commentaire.
+# Relecture IA de chaque PR vers une release : check rouge à toute remarque bloquante, et aux remarques mineures pendant
+# 2 tours ; remarques publiées en commentaire.
 # La relecture ne fusionne rien (fusion des PR d'un ticket : skill workflow-github)
 on:
   pull_request:
@@ -204,21 +205,54 @@ jobs:
             --setting-sources user
             --tools "Read,Glob,Grep"
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"
-            --json-schema '{"type":"object","required":["verdict","resume","remarques"],"properties":{"verdict":{"enum":["VALIDÉE","BLOQUÉE"]},"resume":{"type":"string"},"remarques":{"type":"array","items":{"type":"object","required":["pr","emplacement","probleme","correction"],"properties":{"pr":{"type":"string"},"emplacement":{"type":"string"},"probleme":{"type":"string"},"correction":{"type":"string"}}}}}}'
+            --json-schema '{"type":"object","required":["resume","remarques"],"properties":{"resume":{"type":"string"},"remarques":{"type":"array","items":{"type":"object","required":["pr","emplacement","gravite","probleme","correction"],"properties":{"pr":{"type":"string"},"emplacement":{"type":"string"},"gravite":{"enum":["bloquante","mineure"]},"probleme":{"type":"string"},"correction":{"type":"string"}}}}}}'
 
       - id: verdict
         name: Verdict
         if: steps.perimetre.outputs.mode == 'relecture'
+        # Explicite : GitHub ajoute alors pipefail, sans quoi l'échec d'une lecture dans un pipeline passerait inaperçu
+        shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           RESULTAT: ${{ steps.claude.outputs.structured_output }}
         run: |
-          verdict=$(jq -r .verdict <<<"$RESULTAT")
+          # Tours de remarques mineures encore bloquants (skill ci-livraison, « Relecture IA »), recalculés à partir de la
+          # marque de gravité des relectures précédentes de la PR. Seuls les commentaires de ce workflow comptent :
+          # n'importe qui peut écrire un commentaire qui imite la marque
+          gravites=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]") | .body
+              | capture("<!-- relecture-ia gravite=(?<g>[a-z]+) -->") | .g')
+          compteur=2
+          for precedente in $gravites; do
+            case $precedente in
+              bloquante) compteur=2 ;;
+              mineure) compteur=$(( compteur > 0 ? compteur - 1 : 0 )) ;;
+            esac
+          done
+
+          bloquantes=$(jq '[.remarques[] | select(.gravite == "bloquante")] | length' <<<"$RESULTAT")
+          mineures=$(jq '[.remarques[] | select(.gravite == "mineure")] | length' <<<"$RESULTAT")
+          if (( bloquantes > 0 )); then
+            gravite=bloquante verdict=BLOQUÉE publiees=.remarques restants=2
+          elif (( mineures > 0 && compteur > 0 )); then
+            gravite=mineure verdict=BLOQUÉE publiees=.remarques restants=$(( compteur - 1 ))
+          elif (( mineures > 0 )); then
+            # Plus aucun tour de remarques mineures : la PR passe, et elles ne sont pas publiées
+            gravite=mineure verdict=VALIDÉE publiees='[]' restants=0
+          else
+            gravite=aucune verdict=VALIDÉE publiees='[]' restants=$compteur
+          fi
+
           {
             echo "## Relecture IA : $verdict"
             echo
             jq -r .resume <<<"$RESULTAT"
-            jq -r '.remarques | to_entries[] |
-              "\n### \(.key + 1). \(.value.pr) : \(.value.emplacement)\n\n**Problème** : \(.value.probleme)\n\n**Correction** : \(.value.correction)"' <<<"$RESULTAT"
+            jq -r "$publiees | to_entries[] |
+              \"\n### \(.key + 1). \(.value.pr) : \(.value.emplacement) (\(.value.gravite))\n\n**Problème** : \(.value.probleme)\n\n**Correction** : \(.value.correction)\"" <<<"$RESULTAT"
+            echo
+            echo "_Tours de remarques mineures encore bloquants : $restants sur 2._"
+            echo "<!-- relecture-ia gravite=$gravite -->"
           } >"$RUNNER_TEMP/commentaire.md"
           cat "$RUNNER_TEMP/commentaire.md" >>"$GITHUB_STEP_SUMMARY"
           # Passé au job suivant par une sortie plutôt qu'un artifact, dont le nom entrerait en conflit à la relance du run
@@ -229,8 +263,7 @@ jobs:
             cat "$RUNNER_TEMP/commentaire.md"
             echo "$fin"
           } >>"$GITHUB_OUTPUT"
-          # Toute remarque bloque la fusion, même de style
-          if [[ $verdict != "VALIDÉE" || $(jq '.remarques | length' <<<"$RESULTAT") != 0 ]]; then
+          if [[ $verdict != "VALIDÉE" ]]; then
             echo "::error::Relecture bloquée : voir le commentaire de la PR"
             exit 1
           fi
