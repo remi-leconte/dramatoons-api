@@ -46,7 +46,9 @@ docker compose exec php composer test                             # tests PHPUni
   - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
   - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
 - `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
-- `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, lien vers `FRONTEND_URL` valable 1 h. La vérification utilise `User.resetToken` ; le mot de passe oublié, `symfonycasts/reset-password-bundle` (entité `ResetPasswordRequest`, `config/packages/reset_password.yaml` : une demande toutes les 20 min par compte) et le modèle `templates/mail/mot_de_passe_oublie.html.twig`.
+- `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, modèles dans `templates/mail/`, lien vers `FRONTEND_URL` valable 1 h.
+  - Vérification : `symfonycasts/verify-email-bundle`, lien signé, sans rien en base. La signature porte sur l'URL de l'API (`/users/verify?expires&id&signature&token`) : le lien du mail mène au front, qui appelle l'API avec les mêmes paramètres.
+  - Mot de passe oublié : `symfonycasts/reset-password-bundle` (entité `ResetPasswordRequest`, `config/packages/reset_password.yaml` : une demande toutes les 20 min par compte).
 - `src/Security/` : `UserChecker` refuse la connexion d'un compte désactivé (`publish` faux) ; `WebtoonVoter` (webtoon, titres, couverture) :
   - `WEBTOON_VIEW` : connecté, et webtoon publié, créé ou suivi, ou MODO ;
   - `WEBTOON_EDIT` : MODO, ou créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`, « Pas intéressé » compris).
@@ -58,7 +60,7 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /token/refresh` `{refresh_token}` | Nouveau `token` et nouveau `refresh_token` ; l'ancien n'est plus valable |
 | `GET /me` | Connecté : `id`, `email`, `username`, `total` (taille de la bibliothèque) |
 | `/users` | Liste : admin (filtres `id`, `login`, `email`, `roles`, tri `order[…]`). Détail : connecté (`login`, `role`, `created` ; le reste au propriétaire et à l'admin). `POST` = inscription. `PATCH`, `DELETE` : admin ou soi-même |
-| `POST /users/verify`, `/users/resend-verification` | Validation de l'email ; `resend-verification` répond pareil pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
+| `POST /users/verify`, `/users/resend-verification` | Validation de l'email : `verify` reçoit les paramètres du lien dans l'URL, sans corps, et répond 204 sans contenu (lien invalide ou d'une ancienne adresse : 404, expiré : 400 ; réutilisable jusqu'à son échéance). `resend-verification` répond pareil pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
 | `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié : même réponse pour une adresse inconnue ou une demande trop rapprochée (moins de 20 min), sans email. Un lien inconnu : 404, expiré : 400. Un changement de mot de passe (par le lien ou `PATCH`) ou d'email rend inutilisables tous les liens du compte (`UserProcessor`) |
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
@@ -77,9 +79,9 @@ Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y 
 
 ## Tests
 PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test (ses clés contiennent des ids que la base recréée réutilise), puis lance PHPUnit.
-- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `reponseComparable()`.
+- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `lienDeVerification()`, `verifier()`, `reponseComparable()`.
 - `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data` ; `avecMotDePasse()` pour un compte qui se connecte par `/login`. La base est remise à vide après chaque test (DAMA).
-- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), ou `jetonDuMail()`.
+- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), `jetonDuMail()` pour le lien de mot de passe oublié, ou `lienDeVerification()` pour celui de vérification de l'email (que `verifier()` envoie à l'API comme le front).
 - Un écart connu entre une règle et le code n'est pas supprimé : le test appelle `markTestIncomplete()` avec l'écart et son ticket.
 
 ## Git

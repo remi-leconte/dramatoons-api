@@ -81,6 +81,30 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
+     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
+     */
+    protected function lienDeVerification(string $destinataire): string
+    {
+        $this->assertEmailCount(1);
+        $mail = $this->getMailerMessage();
+        $this->assertInstanceOf(Email::class, $mail);
+        $this->assertEmailAddressContains($mail, 'To', $destinataire);
+        // Le lien mène au front, pas à /users/verify de l'API
+        $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '#');
+        $this->assertSame(1, preg_match('#href="'.$front.'/verify\?([^"]+)"#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien vers /verify du front');
+
+        return html_entity_decode($lien[1]);
+    }
+
+    /**
+     * Appel du front à l'ouverture du lien de vérification : POST /users/verify avec les paramètres du lien, sans corps.
+     */
+    protected function verifier(string $parametres): ResponseInterface
+    {
+        return $this->client()->request('POST', '/users/verify?'.$parametres);
+    }
+
+    /**
      * json_login n'accepte que application/json, pas le JSON-LD envoyé par post().
      */
     protected function connexion(string $login, string $motDePasse): ResponseInterface

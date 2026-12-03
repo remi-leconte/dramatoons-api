@@ -8,67 +8,62 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\State\ProcessorInterface;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Serializer\Attribute\Groups;
-use Symfony\Component\Validator\Constraints as Assert;
+use SymfonyCasts\Bundle\VerifyEmail\Exception\ExpiredSignatureException;
+use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
+use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 
 #[ApiResource]
 #[Post(
     uriTemplate: '/users/verify',
-    processor: UserVerification::class, 
-    denormalizationContext: ['groups' => ['user:verify']],
-    normalizationContext: ['groups' => ['user:read']],
+    name: self::ROUTE,
+    processor: UserVerification::class,
+    input: false,
+    // Appel anonyme avec un lien réutilisable : la réponse ne dit rien du compte
+    output: false,
     openapi: new \ApiPlatform\OpenApi\Model\Operation(
         tags: ['User'],
-        summary: 'Valide le compte d\'un utilisateur via son token d\'activation',
-        description: 'Reçoit le token du front, cherche l\'utilisateur, valide son email et supprime le token.'
+        summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
+        description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
     )
 )]
 final class UserVerification implements ProcessorInterface
 {
-    #[Groups(['user:verify'])]
-    #[Assert\NotBlank(message: 'Le token est obligatoire.')]
-    private ?string $token = null;
+    public const ROUTE = 'verification_email';
 
     public function __construct(
+        private ?RequestStack $requestStack = null,
         private ?UserRepository $userRepository = null,
+        private ?VerifyEmailHelperInterface $verifyEmailHelper = null,
         private ?EntityManagerInterface $entityManager = null
     ) {}
 
-    /**
-     * @param UserVerification $data
-     */
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
-        $user = $this->userRepository->findOneBy(['resetToken' => $data->getToken()]);
+        $request = $this->requestStack->getCurrentRequest();
+        // Limite acceptée : un id qui n'est pas un entier (lien modifié à la main) est refusé en 400 par getInt(), et non
+        // en 404 comme un autre lien invalide
+        $user = $this->userRepository->find($request->query->getInt('id'));
 
         if (!$user) {
-            throw new NotFoundHttpException("Ce jeton de vérification est invalide.");
+            throw new NotFoundHttpException('Ce lien de vérification est invalide.');
         }
 
-        $now = new \DateTimeImmutable();
-        if ($user->getResetTokenExpiration() < $now) {
-            throw new BadRequestHttpException("Ce jeton de vérification a expiré.");
+        // Limite acceptée : rien n'est enregistré, donc un lien envoyé à une ancienne adresse redevient valable, jusqu'à
+        // son échéance, si le compte reprend cette adresse
+        try {
+            $this->verifyEmailHelper->validateEmailConfirmationFromRequest($request, (string) $user->getId(), $user->getEmail());
+        } catch (ExpiredSignatureException) {
+            throw new BadRequestHttpException('Ce lien de vérification a expiré.');
+        } catch (VerifyEmailExceptionInterface) {
+            throw new NotFoundHttpException('Ce lien de vérification est invalide.');
         }
 
         $user->setVerified(true);
-        $user->setResetToken(null);
-        $user->setResetTokenExpiration(null);
-
         $this->entityManager->flush();
 
-        return $user;
-    }
-
-    public function getToken(): ?string
-    {
-        return $this->token;
-    }
-
-    public function setToken(?string $token): self
-    {
-        $this->token = $token;
-        return $this;
+        return null;
     }
 }

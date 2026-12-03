@@ -101,21 +101,22 @@ final class MotDePasseOublieTest extends ApiTestCase
         // Lien de vérification puis lien de mot de passe oublié
         $premier = UserFactory::createOne(['verified' => false]);
         $this->post(null, '/users/resend-verification', ['email' => $premier->getEmail()]);
-        $verification = $this->jetonDuMail('/verify', $premier->getEmail());
+        $verification = $this->lienDeVerification($premier->getEmail());
         $reinitialisation = $this->demanderLien($premier->getEmail());
 
-        $this->post(null, '/users/reset-password', ['token' => $verification, 'password' => 'pirate']);
+        parse_str($verification, $parametres);
+        $this->post(null, '/users/reset-password', ['token' => $parametres['token'], 'password' => 'pirate']);
         $this->assertResponseStatusCodeSame(404, 'Un lien de vérification ne change pas le mot de passe');
-        $this->post(null, '/users/verify', ['token' => $reinitialisation]);
+        $this->verifier(http_build_query(['id' => $premier->getId(), 'token' => $reinitialisation]));
         $this->assertResponseStatusCodeSame(404, 'Un lien de mot de passe oublié ne vérifie pas l’email');
-        $this->post(null, '/users/verify', ['token' => $verification]);
+        $this->verifier($verification);
         $this->assertResponseIsSuccessful('Demander un lien de mot de passe oublié n’invalide pas le lien de vérification');
 
         // Lien de mot de passe oublié puis lien de vérification
         $second = UserFactory::createOne(['verified' => false]);
         $reinitialisation = $this->demanderLien($second->getEmail());
         $this->post(null, '/users/resend-verification', ['email' => $second->getEmail()]);
-        $this->jetonDuMail('/verify', $second->getEmail());
+        $this->lienDeVerification($second->getEmail());
 
         $this->post(null, '/users/reset-password', ['token' => $reinitialisation, 'password' => 'nouveau']);
         $this->assertResponseIsSuccessful('Redemander un lien de vérification n’invalide pas le lien de mot de passe oublié');
