@@ -27,7 +27,8 @@ final class MultipartDecoder implements DecoderInterface
             return null;
         }
 
-        // Les champs texte d'un envoi multipart sont encodés en JSON
+        // Les champs texte d'un envoi multipart sont encodés en JSON. Limite acceptée : un champ texte qui n'est pas du
+        // JSON, ou un champ tableau, fait répondre 500 au lieu de 400 ; le front n'envoie que le fichier
         return array_map(
             static fn (string $element): mixed => json_decode($element, true, flags: \JSON_THROW_ON_ERROR),
             $request->request->all()

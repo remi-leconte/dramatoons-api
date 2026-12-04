@@ -40,14 +40,15 @@ docker compose exec php composer test                             # tests PHPUni
   - `WebtoonProvider` : listing de `GET /webtoons`, avec son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserProcessor` : force `reader` = utilisateur courant, date `updated` ;
-  - `WebtoonCoverProcessor` : enregistre la couverture par `UploadHandler` de VichUploader avant l'enregistrement de Doctrine, car Doctrine compare `updated` à la seconde et ne verrait pas un envoi fait dans la même seconde qu'une modification ;
+  - `WebtoonCoverProcessor` : enregistre la couverture par `UploadHandler` de VichUploader, puis passe la main au processor de Doctrine ;
   - `UserProcessor` : hache le mot de passe, envoie le mail de vérification ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`) : actions sur un compte ;
   - `MeProvider` : `/me` ;
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Repository/WebtoonRepository.php` : requêtes du listing.
-- `src/Encoder/MultipartDecoder.php` et `src/Serializer/UploadedFileDenormalizer.php` : lecture du format `multipart`, reprises de la documentation d'API Platform (« Handling File Upload ») ; une opération l'accepte par `inputFormats`.
+- `src/Encoder/MultipartDecoder.php` : lecture du format `multipart`, reprise de la documentation d'API Platform (« Handling File Upload ») ; une opération l'accepte par `inputFormats`.
 - `src/Serializer/` :
+  - `UploadedFileDenormalizer` : laisse passer tel quel un fichier envoyé en `multipart`, repris de la même documentation ;
   - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
   - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO, seulement en complément de `webtoon:write` (pas sur la couverture) ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
 - `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
