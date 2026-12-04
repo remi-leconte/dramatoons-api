@@ -34,12 +34,15 @@ docker compose exec php composer test                             # tests PHPUni
 
 ## Organisation
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
-- `src/ApiResource/` : endpoints hors CRUD (`/me`, vérification de l'email, mot de passe oublié, couverture). Chaque classe est à la fois la ressource et son processor ou provider.
+- `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`. Seul `UploadWebtoonCover` (couverture) est encore à la fois la ressource et son processor.
+- `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, renvoi du lien de vérification). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, avec son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserProcessor` : force `reader` = utilisateur courant, date `updated` ;
   - `UserProcessor` : hache le mot de passe, envoie le mail de vérification ;
+  - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`) : actions sur un compte ;
+  - `MeProvider` : `/me` ;
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Repository/WebtoonRepository.php` : requêtes du listing.
 - `src/Serializer/` :
@@ -60,8 +63,8 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /token/refresh` `{refresh_token}` | Nouveau `token` et nouveau `refresh_token` ; l'ancien n'est plus valable |
 | `GET /me` | Connecté : `id`, `email`, `username`, `total` (taille de la bibliothèque) |
 | `/users` | Liste : admin (filtres `id`, `login`, `email`, `roles`, tri `order[…]`). Détail : connecté (`login`, `role`, `created` ; le reste au propriétaire et à l'admin). `POST` = inscription. `PATCH`, `DELETE` : admin ou soi-même. Le client écrit le mot de passe dans `plainPassword` (non enregistré, haché dans `password` par `UserProcessor`), jamais dans `password` |
-| `POST /users/verify`, `/users/resend-verification` | Validation de l'email : `verify` reçoit les paramètres du lien dans l'URL, sans corps, et répond 204 sans contenu (lien invalide ou d'une ancienne adresse : 404, expiré : 400 ; réutilisable jusqu'à son échéance). `resend-verification` répond pareil pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
-| `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié : même réponse pour une adresse inconnue ou une demande trop rapprochée (moins de 20 min), sans email. Un lien inconnu : 404, expiré : 400. Un changement de mot de passe (par le lien ou `PATCH`) ou d'email rend inutilisables tous les liens du compte (`UserProcessor`) |
+| `POST /users/verify`, `/users/resend-verification` | Validation de l'email : `verify` reçoit les paramètres du lien dans l'URL, sans corps, et répond 204 sans contenu (lien invalide ou d'une ancienne adresse : 404, expiré : 400 ; réutilisable jusqu'à son échéance). `resend-verification` répond pareil (204 sans contenu) pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
+| `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié, 204 sans contenu : même réponse pour une adresse inconnue ou une demande trop rapprochée (moins de 20 min), sans email. Un lien inconnu : 404, expiré : 400. Un changement de mot de passe (par le lien ou `PATCH`) ou d'email rend inutilisables tous les liens du compte (`UserProcessor`) |
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
 | `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |

@@ -1,10 +1,8 @@
 <?php
 
-namespace App\ApiResource;
+namespace App\State;
 
-use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Operation;
-use ApiPlatform\Metadata\Post;
 use ApiPlatform\State\ProcessorInterface;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -15,29 +13,19 @@ use SymfonyCasts\Bundle\VerifyEmail\Exception\ExpiredSignatureException;
 use SymfonyCasts\Bundle\VerifyEmail\Exception\VerifyEmailExceptionInterface;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 
-#[ApiResource]
-#[Post(
-    uriTemplate: '/users/verify',
-    name: self::ROUTE,
-    processor: UserVerification::class,
-    input: false,
-    // Appel anonyme avec un lien réutilisable : la réponse ne dit rien du compte
-    output: false,
-    openapi: new \ApiPlatform\OpenApi\Model\Operation(
-        tags: ['User'],
-        summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-        description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
-    )
-)]
-final class UserVerification implements ProcessorInterface
+/**
+ * @implements ProcessorInterface<null, null>
+ */
+final class UserVerificationProcessor implements ProcessorInterface
 {
+    /** Nom de la route de POST /users/verify, sur laquelle porte la signature du lien du mail */
     public const ROUTE = 'verification_email';
 
     public function __construct(
-        private ?RequestStack $requestStack = null,
-        private ?UserRepository $userRepository = null,
-        private ?VerifyEmailHelperInterface $verifyEmailHelper = null,
-        private ?EntityManagerInterface $entityManager = null
+        private readonly RequestStack $requestStack,
+        private readonly UserRepository $userRepository,
+        private readonly VerifyEmailHelperInterface $verifyEmailHelper,
+        private readonly EntityManagerInterface $entityManager
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
