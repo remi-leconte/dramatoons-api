@@ -152,7 +152,7 @@ final class AdministrationTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
 
-        $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['password' => 'change']);
+        $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['plainPassword' => 'change']);
 
         $this->connexion($utilisateur->getLogin(), 'secret');
         $this->assertResponseIsSuccessful();

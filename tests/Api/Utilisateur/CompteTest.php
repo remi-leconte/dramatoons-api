@@ -18,7 +18,7 @@ final class CompteTest extends ApiTestCase
      */
     private function inscription(array $donnees): ResponseInterface
     {
-        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
     }
 
     private function utilisateur(string $login): ?User
@@ -55,7 +55,7 @@ final class CompteTest extends ApiTestCase
     public function testInscriptionParUnAdministrateur(): void
     {
         $this->post(UserFactory::new()->administrateur()->create(), '/users', [
-            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret',
+            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret',
             'roles' => ['ROLE_ADMIN'], 'publish' => false, 'verified' => true,
         ]);
 
@@ -69,10 +69,41 @@ final class CompteTest extends ApiTestCase
     #[TestDox('Le login, l’email et le mot de passe sont obligatoires : 422')]
     public function testInscriptionChampsObligatoires(): void
     {
-        foreach (['login', 'email', 'password'] as $champ) {
+        foreach (['login', 'email', 'plainPassword'] as $champ) {
             $this->inscription([$champ => '']);
             $this->assertResponseStatusCodeSame(422);
         }
+    }
+
+    #[TestDox('Sans mot de passe, l’inscription est refusée : 422')]
+    public function testInscriptionSansMotDePasse(): void
+    {
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test']);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertNull($this->utilisateur('nouveau'));
+    }
+
+    #[TestDox('À l’inscription, le mot de passe est enregistré haché, jamais en clair')]
+    public function testInscriptionMotDePasseHache(): void
+    {
+        $this->inscription([]);
+
+        $this->assertResponseStatusCodeSame(201);
+        $hash = $this->utilisateur('nouveau')->getPassword();
+        $this->assertNotSame('secret', $hash);
+        $this->assertTrue(password_verify('secret', $hash));
+        $this->connexion('nouveau', 'secret');
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('À l’inscription, le champ password n’est jamais écrit par le client : sans plainPassword, 422')]
+    public function testInscriptionChampPasswordIgnore(): void
+    {
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertNull($this->utilisateur('nouveau'));
     }
 
     #[TestDox('Un login ou un email qui n’est pas un texte : 422, avec la violation sur ce champ')]
