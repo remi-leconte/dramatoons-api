@@ -34,20 +34,22 @@ docker compose exec php composer test                             # tests PHPUni
 
 ## Organisation
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
-- `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`. Seul `UploadWebtoonCover` (couverture) est encore à la fois la ressource et son processor.
+- `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`.
 - `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, renvoi du lien de vérification). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, avec son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserProcessor` : force `reader` = utilisateur courant, date `updated` ;
+  - `WebtoonCoverProcessor` : enregistre la couverture par `UploadHandler` de VichUploader avant l'enregistrement de Doctrine, car Doctrine compare `updated` à la seconde et ne verrait pas un envoi fait dans la même seconde qu'une modification ;
   - `UserProcessor` : hache le mot de passe, envoie le mail de vérification ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`) : actions sur un compte ;
   - `MeProvider` : `/me` ;
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Repository/WebtoonRepository.php` : requêtes du listing.
+- `src/Encoder/MultipartDecoder.php` et `src/Serializer/UploadedFileDenormalizer.php` : lecture du format `multipart`, reprises de la documentation d'API Platform (« Handling File Upload ») ; une opération l'accepte par `inputFormats`.
 - `src/Serializer/` :
   - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
-  - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
+  - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO, seulement en complément de `webtoon:write` (pas sur la couverture) ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
 - `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
 - `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, modèles dans `templates/mail/`, lien vers `FRONTEND_URL` valable 1 h.
   - Vérification : `symfonycasts/verify-email-bundle`, lien signé, sans rien en base. La signature porte sur l'URL de l'API (`/users/verify?expires&id&signature&token`) : le lien du mail mène au front, qui appelle l'API avec les mêmes paramètres.
@@ -66,7 +68,7 @@ docker compose exec php composer test                             # tests PHPUni
 | `POST /users/verify`, `/users/resend-verification` | Validation de l'email : `verify` reçoit les paramètres du lien dans l'URL, sans corps, et répond 204 sans contenu (lien invalide ou d'une ancienne adresse : 404, expiré : 400 ; réutilisable jusqu'à son échéance). `resend-verification` répond pareil (204 sans contenu) pour toute adresse, mais n'envoie un lien qu'à un compte non vérifié |
 | `POST /users/forgot-password`, `/users/reset-password` | Mot de passe oublié, 204 sans contenu : même réponse pour une adresse inconnue ou une demande trop rapprochée (moins de 20 min), sans email. Un lien inconnu : 404, expiré : 400. Un changement de mot de passe (par le lien ou `PATCH`) ou d'email rend inutilisables tous les liens du compte (`UserProcessor`) |
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : connecté. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
-| `POST /webtoons/{id}/cover` | `WEBTOON_EDIT`. Multipart `file`, JPEG ≤ 1 Mo, nom unique à chaque envoi. Réponse `{"image": "<nom>"}` seulement |
+| `POST /webtoons/{id}/cover` | Opération de `Webtoon` : webtoon lu par API Platform (404), `WEBTOON_EDIT` (403). Multipart `file` (groupe `webtoon:cover`), JPEG ≤ 1 Mo (422), nom unique à chaque envoi. Réponse 200 : `image` seulement (groupe `webtoon:cover:read`, plus les clés JSON-LD) |
 | `/webtoon_titles` | Liste : MODO (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
 | `/webtoon_users` (sans `PUT`) | Liste : MODO (filtres `reader`, `webtoon`). Détail : le lecteur ou MODO. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
 

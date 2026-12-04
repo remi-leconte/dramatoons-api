@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\State\WebtoonProvider;
+use App\State\WebtoonCoverProcessor;
 use App\State\WebtoonProcessor;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
@@ -17,6 +18,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
@@ -49,7 +51,37 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
         new Delete(
             normalizationContext: ['groups' => ['webtoon:read']],
             security: "is_granted('WEBTOON_EDIT', object)",
-            securityMessage: "Impossible de supprimer ce webtoon.")
+            securityMessage: "Impossible de supprimer ce webtoon."),
+        new Post(
+            uriTemplate: '/webtoons/{id}/cover',
+            status: 200,
+            inputFormats: ['multipart' => ['multipart/form-data']],
+            read: true,
+            // Un POST ne répond pas 404 par défaut quand la ressource de l'URL n'existe pas : la sécurité répondrait 403
+            throwOnNotFound: true,
+            security: "is_granted('WEBTOON_EDIT', object)",
+            securityMessage: "Impossible de modifier la couverture de ce webtoon.",
+            denormalizationContext: ['groups' => ['webtoon:cover']],
+            validationContext: ['groups' => ['webtoon:cover']],
+            // Seulement le nom de la couverture : le webtoon complet exposerait ses suivis et toute donnée ajoutée plus tard
+            normalizationContext: ['groups' => ['webtoon:cover:read']],
+            processor: WebtoonCoverProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Upload de la couverture d\'un webtoon',
+                description: 'Reçoit une image JPEG de 1 Mo au maximum (multipart/form-data, champ file), l\'enregistre sous un nouveau nom unique (l\'ancienne image est supprimée) et met à jour le champ image. Réponse : 200 avec seulement le nouveau nom, image. Erreurs : 401 si non connecté, 403 sans droit de modification, 404 si le webtoon n\'existe pas, 422 si le fichier est absent, n\'est pas un JPEG ou dépasse 1 Mo (413 par le serveur web au-delà d\'environ 1 Mio).',
+                requestBody: new \ApiPlatform\OpenApi\Model\RequestBody(
+                    content: new \ArrayObject([
+                        'multipart/form-data' => [
+                            'schema' => [
+                                'type' => 'object',
+                                'properties' => [
+                                    'file' => ['type' => 'string', 'format' => 'binary', 'description' => 'Image JPEG, 1 Mo au maximum'],
+                                ],
+                            ],
+                        ],
+                    ])
+                )
+            ))
     ]
 )]
 final class Webtoon
@@ -96,10 +128,21 @@ final class Webtoon
     private ?bool $publish = false;
 
     #[ORM\Column(length: 255, nullable: true)]
-    #[Groups(['webtoon:read'])]
+    #[Groups(['webtoon:read', 'webtoon:cover:read'])]
     private ?string $image = null;
 
     #[Vich\UploadableField(mapping: 'webtoon_covers', fileNameProperty: 'image')]
+    #[Groups(['webtoon:cover'])]
+    #[SerializedName('file')]
+    #[Assert\NotNull(message: 'Le fichier est obligatoire.', groups: ['webtoon:cover'])]
+    #[Assert\File(
+        maxSize: '1M',
+        mimeTypes: ['image/jpeg'],
+        maxSizeMessage: 'L\'image ne doit pas dépasser 1 Mo.',
+        mimeTypesMessage: 'L\'image doit être au format JPEG.',
+        uploadIniSizeErrorMessage: 'L\'image ne doit pas dépasser 1 Mo.',
+        groups: ['webtoon:cover'],
+    )]
     private ?File $imageFile = null;
 
     #[ORM\Column(length: 255, nullable: true)]
