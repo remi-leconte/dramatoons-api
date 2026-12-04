@@ -8,6 +8,7 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 #[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session (POST /token/refresh)')]
@@ -18,7 +19,7 @@ final class CompteTest extends ApiTestCase
      */
     private function inscription(array $donnees): ResponseInterface
     {
-        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
     }
 
     private function utilisateur(string $login): ?User
@@ -55,7 +56,7 @@ final class CompteTest extends ApiTestCase
     public function testInscriptionParUnAdministrateur(): void
     {
         $this->post(UserFactory::new()->administrateur()->create(), '/users', [
-            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret',
+            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret',
             'roles' => ['ROLE_ADMIN'], 'publish' => false, 'verified' => true,
         ]);
 
@@ -69,9 +70,44 @@ final class CompteTest extends ApiTestCase
     #[TestDox('Le login, l’email et le mot de passe sont obligatoires : 422')]
     public function testInscriptionChampsObligatoires(): void
     {
-        foreach (['login', 'email', 'password'] as $champ) {
+        foreach (['login', 'email', 'plainPassword'] as $champ) {
             $this->inscription([$champ => '']);
             $this->assertResponseStatusCodeSame(422);
+        }
+    }
+
+    #[TestDox('Sans mot de passe, l’inscription est refusée : 422')]
+    public function testInscriptionSansMotDePasse(): void
+    {
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test']);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertNull($this->utilisateur('nouveau'));
+    }
+
+    #[TestDox('À l’inscription, le mot de passe est enregistré haché, jamais en clair')]
+    public function testInscriptionMotDePasseHache(): void
+    {
+        $this->inscription([]);
+
+        $this->assertResponseStatusCodeSame(201);
+        $hash = $this->utilisateur('nouveau')->getPassword();
+        $this->assertNotSame('secret', $hash);
+        $this->assertTrue(password_verify('secret', $hash));
+        $this->connexion('nouveau', 'secret');
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Le champ password n’est jamais écrit par le client, quel que soit le groupe d’écriture')]
+    public function testChampPasswordJamaisEcrit(): void
+    {
+        // À l'inscription, un password écrit serait aussitôt remplacé par le hachage de plainPassword : aucune
+        // réponse HTTP ne le montrerait, seul le désérialiseur le peut
+        $serializer = static::getContainer()->get(SerializerInterface::class);
+
+        foreach (['user:write', 'user:patch:owner', 'user:patch:admin'] as $groupe) {
+            $utilisateur = $serializer->denormalize(['password' => 'clair', 'plainPassword' => 'secret'], User::class, null, ['groups' => [$groupe]]);
+            $this->assertNull($utilisateur->getPassword(), 'Groupe '.$groupe);
         }
     }
 

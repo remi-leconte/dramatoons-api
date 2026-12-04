@@ -46,7 +46,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('À l’inscription, un lien de vérification valable 1 h, vers le front et signé pour ce compte, est envoyé à l’email du compte')]
     public function testLienALInscription(): void
     {
-        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
 
         $this->assertResponseStatusCodeSame(201);
         $lien = $this->lienDeVerification('nouveau@dramatoons.test');
@@ -62,7 +62,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Le lien vérifie l’email et la réponse (204) ne dit rien du compte ; réutilisé dans l’heure, il redit que l’email est vérifié')]
     public function testVerification(): void
     {
-        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
         $lien = $this->lienDeVerification('nouveau@dramatoons.test');
 
         $reponse = $this->verifier($lien);

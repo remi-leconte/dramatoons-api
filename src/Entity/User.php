@@ -54,6 +54,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
         new Post(
             denormalizationContext: ['groups' => ['user:write']],
             normalizationContext: ['groups' => ['user:read']],
+            validationContext: ['groups' => ['Default', 'user:create']],
             processor: UserProcessor::class
         ),
         new Patch(
@@ -95,9 +96,12 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?array $roles = null;
 
     #[ORM\Column(length: 255)]
-    #[Assert\NotBlank(message: "Le mot de passe est obligatoire.")]
-    #[Groups(['user:write', 'user:patch:owner'])]
     private ?string $password = null;
+
+    #[Assert\NotNull(message: "Le mot de passe est obligatoire.", groups: ['user:create'])]
+    #[Assert\NotBlank(message: "Le mot de passe est obligatoire.", allowNull: true)]
+    #[Groups(['user:write', 'user:patch:owner'])]
+    private ?string $plainPassword = null;
 
     #[ORM\Column(length: 255, unique: true)]
     #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
@@ -215,6 +219,18 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setPassword(string $password): static
     {
         $this->password = $password;
+
+        return $this;
+    }
+
+    public function getPlainPassword(): ?string
+    {
+        return $this->plainPassword;
+    }
+
+    public function setPlainPassword(?string $plainPassword): static
+    {
+        $this->plainPassword = $plainPassword;
 
         return $this;
     }

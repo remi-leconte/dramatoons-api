@@ -25,11 +25,13 @@ final class UserProcessor implements ProcessorInterface
         $isNew = null === $data->getId();
         $previousData = $context['previous_data'] ?? null;
 
-        // Le mot de passe n'est lu que par le désérialiseur, qui respecte les groupes : un administrateur
-        // ne peut pas changer celui d'un autre compte. S'il a changé, l'entité contient le mot de passe en clair.
-        $passwordChanged = $previousData instanceof User && $data->getPassword() !== $previousData->getPassword();
-        if ($isNew || $passwordChanged) {
-            $data->setPassword($this->passwordHasher->hashPassword($data, $data->getPassword()));
+        // Le mot de passe en clair n'est écrit que par le désérialiseur, qui respecte les groupes :
+        // un administrateur ne peut pas changer celui d'un autre compte
+        $plainPassword = $data->getPlainPassword();
+        $passwordChanged = !$isNew && null !== $plainPassword;
+        if (null !== $plainPassword) {
+            $data->setPassword($this->passwordHasher->hashPassword($data, $plainPassword));
+            $data->setPlainPassword(null);
         }
 
         // Vérification du changement d'email

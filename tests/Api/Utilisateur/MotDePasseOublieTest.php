@@ -181,7 +181,7 @@ final class MotDePasseOublieTest extends ApiTestCase
     public static function modificationsDuCompte(): iterable
     {
         yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test']];
-        yield 'le titulaire change son mot de passe' => [false, ['password' => 'change']];
+        yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'change']];
         yield 'un administrateur change l’email' => [true, ['email' => 'nouvelle@dramatoons.test']];
     }
 

@@ -27,7 +27,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create(['roles' => [$role]]);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'password' => 'nouveau']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau']);
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
@@ -65,6 +65,44 @@ final class ProfilTest extends ApiTestCase
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $session['refresh_token']]]);
         $this->assertResponseStatusCodeSame(401);
+    }
+
+    #[TestDox('Le nouveau mot de passe est enregistré haché, jamais en clair')]
+    public function testMotDePasseHache(): void
+    {
+        $utilisateur = UserFactory::createOne();
+
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau']);
+
+        $this->assertResponseIsSuccessful();
+        $hash = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword();
+        $this->assertNotSame('nouveau', $hash);
+        $this->assertTrue(password_verify('nouveau', $hash));
+    }
+
+    #[TestDox('Un mot de passe vide est refusé : 422, et l’ancien reste valable')]
+    public function testMotDePasseVide(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
+
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => '']);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->connexion($utilisateur->getLogin(), 'ancien');
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Le champ password n’est jamais écrit par le client : ignoré, l’ancien mot de passe reste valable')]
+    public function testChampPasswordIgnore(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
+
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['password' => 'nouveau']);
+
+        $this->assertResponseIsSuccessful();
+        $this->connexion($utilisateur->getLogin(), 'ancien');
+        $this->assertResponseIsSuccessful();
+        $this->assertNotSame('nouveau', static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword());
     }
 
     #[TestDox('Le login et l’email restent uniques à la modification : 422')]
