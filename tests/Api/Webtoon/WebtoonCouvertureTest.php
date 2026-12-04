@@ -82,7 +82,7 @@ final class WebtoonCouvertureTest extends ApiTestCase
         $this->assertFileExists($this->chemin($image));
     }
 
-    #[TestDox('La réponse ne contient que le nom de la nouvelle couverture, celui enregistré sur le webtoon')]
+    #[TestDox('La réponse ne contient que le nom de la nouvelle couverture, celui enregistré sur le webtoon (hors clés JSON-LD)')]
     public function testReponseNeContientQueLImage(): void
     {
         $createur = UserFactory::createOne();
@@ -92,7 +92,7 @@ final class WebtoonCouvertureTest extends ApiTestCase
         $reponse = $this->envoyer($createur, $webtoon, $this->jpeg());
 
         $this->assertResponseStatusCodeSame(200);
-        $this->assertSame(['image'], array_keys($reponse->toArray()));
+        $this->assertSame(['image'], array_values(array_filter(array_keys($reponse->toArray()), static fn (string $cle): bool => !str_starts_with($cle, '@'))));
         $this->assertSame(WebtoonFactory::repository()->find($webtoon->getId())->getImage(), $reponse->toArray()['image']);
     }
 
@@ -249,5 +249,66 @@ final class WebtoonCouvertureTest extends ApiTestCase
         $this->envoyer($createur, WebtoonFactory::createOne(['creator' => $createur]), $this->jpeg(1_000_000));
 
         $this->assertResponseStatusCodeSame(200);
+    }
+
+    #[TestDox('Un envoi vers un webtoon qui n’existe pas : 404')]
+    public function testWebtoonInexistant(): void
+    {
+        $this->client(UserFactory::new()->administrateur()->create())->request('POST', '/webtoons/999999/cover', [
+            'headers' => ['Content-Type' => 'multipart/form-data'],
+            'extra' => ['files' => ['file' => $this->jpeg()]],
+        ]);
+
+        $this->assertResponseStatusCodeSame(404);
+    }
+
+    #[TestDox('Un envoi de couverture ne modifie aucun autre champ du webtoon, même envoyé avec le fichier')]
+    public function testAutresChampsIgnores(): void
+    {
+        $createur = UserFactory::createOne();
+        $webtoon = WebtoonFactory::createOne(['creator' => $createur, 'status' => 'ongoing']);
+
+        $this->client($createur)->request('POST', '/webtoons/'.$webtoon->getId().'/cover', [
+            'headers' => ['Content-Type' => 'multipart/form-data'],
+            'extra' => [
+                'parameters' => ['status' => '"completed"', 'publish' => 'true', 'image' => '"autre.jpg"'],
+                'files' => ['file' => $this->jpeg()],
+            ],
+        ]);
+
+        $this->assertResponseStatusCodeSame(200);
+        $enBase = WebtoonFactory::repository()->find($webtoon->getId());
+        $this->assertSame('ongoing', $enBase->getStatus());
+        $this->assertFalse($enBase->isPublish());
+        $this->assertNotSame('autre.jpg', $enBase->getImage());
+    }
+
+    #[TestDox('Après un envoi de couverture, le listing en cache suit la nouvelle date de modification du webtoon')]
+    public function testListingAJourApresEnvoi(): void
+    {
+        $moderateur = UserFactory::new()->moderateur()->create();
+        $ancien = WebtoonFactory::createOne(['updated' => new \DateTimeImmutable('-1 day')]);
+        $recent = WebtoonFactory::createOne(['updated' => new \DateTimeImmutable('-1 hour')]);
+        $tri = ['sortBy' => 'updated', 'sortOrder' => 'DESC'];
+        $this->assertSame([$recent->getId(), $ancien->getId()], $this->listing($moderateur, 'admin', $tri));
+
+        $this->envoyer($moderateur, $ancien, $this->jpeg());
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->assertSame([$ancien->getId(), $recent->getId()], $this->listing($moderateur, 'admin', $tri));
+    }
+
+    #[TestDox('Un modérateur qui envoie une couverture ne change pas la publication du webtoon, même envoyée avec le fichier')]
+    public function testModerateurNeChangePasLaPublication(): void
+    {
+        $webtoon = WebtoonFactory::createOne(['publish' => true]);
+
+        $this->client(UserFactory::new()->moderateur()->create())->request('POST', '/webtoons/'.$webtoon->getId().'/cover', [
+            'headers' => ['Content-Type' => 'multipart/form-data'],
+            'extra' => ['parameters' => ['publish' => 'false'], 'files' => ['file' => $this->jpeg()]],
+        ]);
+
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertTrue(WebtoonFactory::repository()->find($webtoon->getId())->isPublish());
     }
 }
