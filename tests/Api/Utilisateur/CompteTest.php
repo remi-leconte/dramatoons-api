@@ -8,6 +8,7 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 #[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session (POST /token/refresh)')]
@@ -97,13 +98,17 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('À l’inscription, le champ password n’est jamais écrit par le client : sans plainPassword, 422')]
-    public function testInscriptionChampPasswordIgnore(): void
+    #[TestDox('Le champ password n’est jamais écrit par le client, quel que soit le groupe d’écriture')]
+    public function testChampPasswordJamaisEcrit(): void
     {
-        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        // À l'inscription, un password écrit serait aussitôt remplacé par le hachage de plainPassword : aucune
+        // réponse HTTP ne le montrerait, seul le désérialiseur le peut
+        $serializer = static::getContainer()->get(SerializerInterface::class);
 
-        $this->assertResponseStatusCodeSame(422);
-        $this->assertNull($this->utilisateur('nouveau'));
+        foreach (['user:write', 'user:patch:owner', 'user:patch:admin'] as $groupe) {
+            $utilisateur = $serializer->denormalize(['password' => 'clair', 'plainPassword' => 'secret'], User::class, null, ['groups' => [$groupe]]);
+            $this->assertNull($utilisateur->getPassword(), 'Groupe '.$groupe);
+        }
     }
 
     #[TestDox('Un login ou un email qui n’est pas un texte : 422, avec la violation sur ce champ')]
