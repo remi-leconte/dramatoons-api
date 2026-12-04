@@ -205,4 +205,25 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
         $this->assertEmailCount(0);
     }
+
+    #[TestDox('La demande d’un nouveau lien répond 204, sans contenu')]
+    public function testRenvoiSansContenu(): void
+    {
+        $reponse = $this->post(null, '/users/resend-verification', ['email' => UserFactory::createOne(['verified' => false])->getEmail()]);
+
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame('', $reponse->getContent());
+    }
+
+    #[TestDox('Une demande de nouveau lien sans email valide est refusée : 422 sur email, et aucun email envoyé')]
+    public function testRenvoiEmailInvalide(): void
+    {
+        foreach (['', 'pas-un-email'] as $email) {
+            $reponse = $this->post(null, '/users/resend-verification', ['email' => $email]);
+
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+            $this->assertEmailCount(0);
+        }
+    }
 }

@@ -42,7 +42,7 @@ final class DonneesVisiblesTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
-    #[TestDox('GET /me : un utilisateur, un modérateur et un administrateur y lisent leur id, leur email et leur login')]
+    #[TestDox('GET /me : un utilisateur, un modérateur et un administrateur y lisent leur id, leur email, leur login et la taille de leur bibliothèque, rien d’autre')]
     public function testMeParRole(): void
     {
         foreach ([UserFactory::createOne(), UserFactory::new()->moderateur()->create(), UserFactory::new()->administrateur()->create()] as $utilisateur) {
@@ -53,6 +53,9 @@ final class DonneesVisiblesTest extends ApiTestCase
             $this->assertSame($utilisateur->getId(), $donnees['id']);
             $this->assertSame($utilisateur->getEmail(), $donnees['email']);
             $this->assertSame($utilisateur->getUserIdentifier(), $donnees['username']);
+            $champs = array_keys(array_filter($donnees, static fn (string $cle): bool => !str_starts_with($cle, '@'), \ARRAY_FILTER_USE_KEY));
+            sort($champs);
+            $this->assertSame(['email', 'id', 'total', 'username'], $champs);
         }
     }
 

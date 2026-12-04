@@ -214,4 +214,46 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
         $this->assertResponseIsSuccessful();
     }
+
+    #[TestDox('La demande de lien et le choix du nouveau mot de passe répondent 204, sans contenu')]
+    public function testReponsesSansContenu(): void
+    {
+        $utilisateur = UserFactory::createOne();
+
+        $reponse = $this->post(null, '/users/forgot-password', ['email' => $utilisateur->getEmail()]);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame('', $reponse->getContent());
+
+        $reponse = $this->post(null, '/users/reset-password', ['token' => $this->jetonDuMail('/reset-password', $utilisateur->getEmail()), 'password' => 'nouveau']);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame('', $reponse->getContent());
+    }
+
+    #[TestDox('Une demande de lien sans email valide est refusée : 422 sur email, et aucun email envoyé')]
+    public function testDemandeEmailInvalide(): void
+    {
+        foreach (['', 'pas-un-email'] as $email) {
+            $reponse = $this->post(null, '/users/forgot-password', ['email' => $email]);
+
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+            $this->assertEmailCount(0);
+        }
+    }
+
+    #[TestDox('Un nouveau mot de passe sans jeton est refusé : 422 sur token, et l’ancien reste valable')]
+    public function testNouveauMotDePasseSansJeton(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
+
+        foreach ([['password' => 'nouveau'], ['token' => '', 'password' => 'nouveau']] as $donnees) {
+            $reponse = $this->post(null, '/users/reset-password', $donnees);
+
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertSame(['token'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+        }
+
+        $this->connexion($utilisateur->getLogin(), 'ancien');
+        $this->assertResponseIsSuccessful();
+    }
 }

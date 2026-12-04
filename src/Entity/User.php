@@ -3,7 +3,14 @@
 
 namespace App\Entity;
 
+use App\Dto\ForgotPasswordInput;
+use App\Dto\ResendVerificationInput;
+use App\Dto\ResetPasswordInput;
+use App\State\ForgotPasswordProcessor;
+use App\State\ResendVerificationProcessor;
+use App\State\ResetPasswordProcessor;
 use App\State\UserDeleteProcessor;
+use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
@@ -68,6 +75,51 @@ use Symfony\Component\Security\Core\User\UserInterface;
             security: "is_granted('ROLE_ADMIN') or object == user",
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le supprimer.",
             processor: UserDeleteProcessor::class
+        ),
+        new Post(
+            uriTemplate: '/users/forgot-password',
+            input: ForgotPasswordInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:forgot']],
+            processor: ForgotPasswordProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Demande de réinitialisation de mot de passe.',
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/reset-password',
+            input: ResetPasswordInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:reset_password']],
+            processor: ResetPasswordProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Valide le changement de mot de passe via le token.',
+                description: 'Reçoit le token et le nouveau mot de passe, vérifie la validité, et met à jour l\'utilisateur. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/resend-verification',
+            input: ResendVerificationInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:resend']],
+            processor: ResendVerificationProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
+                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/verify',
+            name: UserVerificationProcessor::ROUTE,
+            input: false,
+            // Appel anonyme avec un lien réutilisable : la réponse ne dit rien du compte
+            output: false,
+            processor: UserVerificationProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
+            )
         )
     ]
 )]

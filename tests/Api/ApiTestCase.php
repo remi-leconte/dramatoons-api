@@ -53,14 +53,14 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Code et corps d'une réponse, sans le @id que JSON-LD tire au hasard pour une ressource sans identifiant :
-     * deux réponses identiques pour l'utilisateur donnent le même résultat.
+     * Code et corps d'une réponse (vide pour un 204), sans le @id que JSON-LD tire au hasard pour une ressource
+     * sans identifiant : deux réponses identiques pour l'utilisateur donnent le même résultat.
      *
      * @return array{int, array<string, mixed>}
      */
     protected function reponseComparable(ResponseInterface $reponse): array
     {
-        $corps = $reponse->toArray(false);
+        $corps = '' === $reponse->getContent(false) ? [] : $reponse->toArray(false);
         unset($corps['@id']);
 
         return [$reponse->getStatusCode(), $corps];
