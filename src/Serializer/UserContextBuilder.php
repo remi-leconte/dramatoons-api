@@ -24,7 +24,8 @@ final class UserContextBuilder implements SerializerContextBuilderInterface
             
             $currentUser = $this->security->getUser();
 
-            if ($this->security->isGranted('ROLE_MODO')) {
+            // Seulement en complément de webtoon:write : une autre écriture d'un webtoon (couverture) ne doit pas toucher à publish
+            if ($this->security->isGranted('ROLE_MODO') && \in_array('webtoon:write', (array) $context['groups'], true)) {
                 $this->addGroupIfMissing($context, 'webtoon:write:modo'); // publish
             }
 
