@@ -95,12 +95,12 @@ final class WebtoonParametresTest extends ApiTestCase
         $this->assertArrayHasKey('next', $reponse['view']);
     }
 
-    #[TestDox('Pagination : une page inférieure à 1 ou une taille de page négative donne 400')]
+    #[TestDox('Pagination : une page inférieure à 1 ou non numérique, ou une taille de page négative, donne 400')]
     public function testPaginationInvalide(): void
     {
         $lecteur = UserFactory::createOne();
 
-        foreach ([['page' => '0'], ['page' => '-1'], ['itemsPerPage' => '-1']] as $parametres) {
+        foreach ([['page' => '0'], ['page' => '-1'], ['page' => 'abc'], ['itemsPerPage' => '-1']] as $parametres) {
             $this->client($lecteur)->request('GET', '/webtoons', ['query' => ['mode' => 'catalogue'] + $parametres]);
             $this->assertResponseStatusCodeSame(400, (string) json_encode($parametres));
         }
@@ -276,6 +276,9 @@ final class WebtoonParametresTest extends ApiTestCase
 
         foreach (['mode', 'title', 'status[]', 'exclude_status[]', 'statusWebtoon', 'id', 'publish', 'sortBy', 'sortOrder', 'page', 'itemsPerPage', 'pagination'] as $nom) {
             $this->assertArrayHasKey($nom, $parametres, $nom);
+        }
+        foreach (['mode', 'title', 'status', 'exclude_status', 'statusWebtoon', 'id', 'publish', 'sortBy', 'sortOrder'] as $nom) {
+            $this->assertNotEmpty($parametres[$nom]['description'] ?? null, $nom.' sans description');
         }
         $this->assertTrue($parametres['mode']['required']);
         $this->assertSame(WebtoonProvider::MODES, $parametres['mode']['schema']['enum']);

@@ -43,29 +43,47 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
                 'mode' => new QueryParameter(
                     schema: ['type' => 'string', 'enum' => WebtoonProvider::MODES],
                     required: true,
+                    description: 'Liste demandée : bibliotheque (suivis et webtoons dépubliés créés), catalogue et search (publiés), ext (comme bibliotheque, pour l\'extension), admin (tous ; modérateurs seulement, 403 sinon).',
                     security: "mode != 'admin' or is_granted('ROLE_MODO')",
                     securityMessage: "L'administration est réservée aux modérateurs."
                 ),
-                'title' => new QueryParameter(schema: ['type' => 'string'], constraints: [new Assert\Type('string')]),
+                'title' => new QueryParameter(
+                    schema: ['type' => 'string'],
+                    description: 'Partie du titre principal ou d\'un titre secondaire ; vide, ignoré.',
+                    constraints: [new Assert\Type('string')]
+                ),
                 'status' => new QueryParameter(
                     schema: ['type' => 'array', 'items' => ['type' => 'string', 'enum' => WebtoonUser::STATES]],
+                    description: 'Bibliothèque, catalogue et recherche : seulement les webtoons dont le suivi a l\'un de ces états.',
                     constraints: [new Assert\Type('array'), new Assert\All([new Assert\Choice(choices: WebtoonUser::STATES)])]
                 ),
                 'exclude_status' => new QueryParameter(
                     schema: ['type' => 'array', 'items' => ['type' => 'string', 'enum' => WebtoonUser::STATES]],
+                    description: 'Bibliothèque, catalogue et recherche : retire les webtoons dont le suivi a l\'un de ces états (un webtoon sans état reste).',
                     constraints: [new Assert\Type('array'), new Assert\All([new Assert\Choice(choices: WebtoonUser::STATES)])]
                 ),
-                'statusWebtoon' => new QueryParameter(schema: ['type' => 'string', 'enum' => self::STATUSES]),
+                'statusWebtoon' => new QueryParameter(schema: ['type' => 'string', 'enum' => self::STATUSES], description: 'Seulement les webtoons en cours ou terminés.'),
                 // Vide, ignoré : l'administration envoie id= pour un champ de recherche fait d'espaces
                 'id' => new QueryParameter(
                     schema: ['type' => 'integer'],
+                    description: 'Seulement ce webtoon, s\'il fait partie de la liste demandée ; vide, ignoré.',
                     nativeType: new BuiltinType(TypeIdentifier::INT),
                     castToNativeType: true,
                     constraints: [new Assert\AtLeastOneOf([new Assert\Blank(), new Assert\Type('integer')])]
                 ),
-                'publish' => new QueryParameter(schema: ['type' => 'boolean'], nativeType: new BuiltinType(TypeIdentifier::BOOL), castToNativeType: true, default: true),
-                'sortBy' => new QueryParameter(schema: ['type' => 'string', 'enum' => WebtoonProvider::SORTS], default: 'added'),
-                'sortOrder' => new QueryParameter(schema: ['type' => 'string', 'enum' => ['asc', 'desc', 'ASC', 'DESC']], default: 'desc'),
+                'publish' => new QueryParameter(
+                    schema: ['type' => 'boolean'],
+                    description: 'Administration seulement : false ne garde que les webtoons dépubliés ; ignoré dans les autres modes.',
+                    nativeType: new BuiltinType(TypeIdentifier::BOOL),
+                    castToNativeType: true,
+                    default: true
+                ),
+                'sortBy' => new QueryParameter(
+                    schema: ['type' => 'string', 'enum' => WebtoonProvider::SORTS],
+                    description: 'Tri ; user_updated (dernière modification du suivi) ne vaut que pour bibliotheque et ext, ailleurs il trie comme added.',
+                    default: 'added'
+                ),
+                'sortOrder' => new QueryParameter(schema: ['type' => 'string', 'enum' => ['asc', 'desc', 'ASC', 'DESC']], description: 'Sens du tri.', default: 'desc'),
             ]),
         new Get(
             normalizationContext: ['groups' => ['webtoon:read']],

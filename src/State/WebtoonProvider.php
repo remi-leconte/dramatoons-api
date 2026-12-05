@@ -38,9 +38,9 @@ final class WebtoonProvider implements ProviderInterface
         // Webtoon, et un filtre absent vaut null
         $parametres = $operation->getParameters();
         $valeur = static function (string $cle) use ($parametres): mixed {
-            $valeur = $parametres?->get($cle)?->getValue();
+            $brute = $parametres?->get($cle)?->getValue();
 
-            return $valeur instanceof ParameterNotFound ? null : $valeur;
+            return $brute instanceof ParameterNotFound ? null : $brute;
         };
 
         $paginationEnabled = $this->pagination->isEnabled($operation, $context);
