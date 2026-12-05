@@ -492,13 +492,13 @@ final class WebtoonListingTest extends ApiTestCase
         $autre = UserFactory::createOne();
         $lecteur = UserFactory::createOne();
         $suivi = WebtoonUserFactory::createOne(['reader' => $lecteur, 'webtoon' => WebtoonFactory::new()->publie(), 'state' => 'reading']);
-        $cache = WebtoonFactory::createOne();
+        $temoin = WebtoonFactory::createOne();
         $catalogue = $this->listing($autre, 'catalogue');
 
         // Publié par une requête DQL, qui ne vide pas le cache : il n'apparaît que si le cache est vidé ensuite
         static::getContainer()->get('doctrine')->getManager()
             ->createQuery('UPDATE App\Entity\Webtoon w SET w.publish = true WHERE w.id = :id')
-            ->setParameter('id', $cache->getId())
+            ->setParameter('id', $temoin->getId())
             ->execute();
 
         $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['bookmark' => 12]);
@@ -511,7 +511,7 @@ final class WebtoonListingTest extends ApiTestCase
 
         $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['rate' => 7]);
         $this->assertResponseIsSuccessful();
-        $this->assertContains($cache->getId(), $this->listing($autre, 'catalogue'), 'note changée : le cache est vidé');
+        $this->assertContains($temoin->getId(), $this->listing($autre, 'catalogue'), 'note changée : le cache est vidé');
     }
 
     #[TestDox('Aucun listing ne montre les suivis des autres utilisateurs')]
