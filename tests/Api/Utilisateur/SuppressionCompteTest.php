@@ -12,6 +12,8 @@ use App\Tests\Factory\WebtoonFactory;
 use App\Tests\Factory\WebtoonUserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 #[TestDox('Suppression d’un compte (DELETE /users/{id}) et compte « Utilisateur supprimé »')]
 final class SuppressionCompteTest extends ApiTestCase
@@ -142,5 +144,26 @@ final class SuppressionCompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(204);
 
         $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote());
+    }
+
+    #[TestDox('Compte supprimé : le cache de ses listings est vidé, même si ses suivis n’ont pas de note')]
+    public function testSuppressionVideLeCacheDuLecteur(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => WebtoonFactory::new()->publie(), 'state' => 'reading', 'rate' => null]);
+        $tag = 'user_'.$utilisateur->getId();
+        // Clé unique : le cache Redis de test n'est vidé qu'au lancement de composer test
+        $cle = uniqid('test_suppression_');
+        static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static function (ItemInterface $item) use ($tag): string {
+            $item->tag([$tag]);
+
+            return 'en cache';
+        });
+        $this->assertSame('en cache', static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static fn (): string => 'vidé'));
+
+        $this->supprimer($utilisateur, $utilisateur);
+        $this->assertResponseStatusCodeSame(204);
+
+        $this->assertSame('vidé', static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static fn (): string => 'vidé'));
     }
 }

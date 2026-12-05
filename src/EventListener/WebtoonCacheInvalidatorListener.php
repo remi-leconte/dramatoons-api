@@ -19,7 +19,7 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
 #[AsEntityListener(event: Events::postRemove, method: 'webtoonChanged', entity: WebtoonTitle::class)]
 #[AsEntityListener(event: Events::postPersist, method: 'followCreatedOrRemoved', entity: WebtoonUser::class)]
 #[AsEntityListener(event: Events::preUpdate, method: 'followUpdated', entity: WebtoonUser::class)]
-#[AsEntityListener(event: Events::postRemove, method: 'followCreatedOrRemoved', entity: WebtoonUser::class)]
+#[AsEntityListener(event: Events::preRemove, method: 'followCreatedOrRemoved', entity: WebtoonUser::class)]
 #[AsDoctrineListener(event: Events::postFlush)]
 final class WebtoonCacheInvalidatorListener
 {
@@ -60,7 +60,7 @@ final class WebtoonCacheInvalidatorListener
 
     private function followChanged(WebtoonUser $suivi, bool $rateChanged): void
     {
-        // Le lecteur est noté tout de suite : quand un compte est supprimé, son id disparaît avant la fin du flush
+        // Suppression lue au preRemove : au postRemove, Doctrine a déjà vidé l'id d'un compte supprimé dans le même flush
         $this->tags['user_'.$suivi->getReader()?->getId()] = true;
 
         // La note moyenne est recalculée par une requête DQL, qui ne déclenche pas webtoonChanged() : sans ce tag,

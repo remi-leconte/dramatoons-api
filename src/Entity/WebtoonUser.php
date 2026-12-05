@@ -92,8 +92,8 @@ final class WebtoonUser
     #[Groups(['webtoon:read', 'webtoon_user:read', 'webtoon_user:write'])]
     private ?int $bookmark = null;
 
-    // Dernière création ou modification par l'API (tri « Modification » de la bibliothèque) ; null pour un suivi
-    // antérieur à ce champ
+    // Dernière création ou modification du suivi, posée par Doctrine (tri « Modification » de la bibliothèque) ; null
+    // pour un suivi antérieur à ce champ
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $updated = null;
 
