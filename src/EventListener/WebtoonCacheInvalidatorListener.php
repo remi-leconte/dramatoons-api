@@ -4,39 +4,69 @@ namespace App\EventListener;
 
 use App\Entity\Webtoon;
 use App\Entity\WebtoonTitle;
+use App\Entity\WebtoonUser;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
+use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-#[AsEntityListener(event: Events::postPersist, entity: Webtoon::class)]
-#[AsEntityListener(event: Events::postUpdate, entity: Webtoon::class)]
-#[AsEntityListener(event: Events::postRemove, entity: Webtoon::class)]
-#[AsEntityListener(event: Events::postPersist, entity: WebtoonTitle::class)]
-#[AsEntityListener(event: Events::postUpdate, entity: WebtoonTitle::class)]
-#[AsEntityListener(event: Events::postRemove, entity: WebtoonTitle::class)]
+#[AsEntityListener(event: Events::postPersist, method: 'webtoonChanged', entity: Webtoon::class)]
+#[AsEntityListener(event: Events::postUpdate, method: 'webtoonChanged', entity: Webtoon::class)]
+#[AsEntityListener(event: Events::postRemove, method: 'webtoonChanged', entity: Webtoon::class)]
+#[AsEntityListener(event: Events::postPersist, method: 'webtoonChanged', entity: WebtoonTitle::class)]
+#[AsEntityListener(event: Events::postUpdate, method: 'webtoonChanged', entity: WebtoonTitle::class)]
+#[AsEntityListener(event: Events::postRemove, method: 'webtoonChanged', entity: WebtoonTitle::class)]
+#[AsEntityListener(event: Events::postPersist, method: 'followCreatedOrRemoved', entity: WebtoonUser::class)]
+#[AsEntityListener(event: Events::preUpdate, method: 'followUpdated', entity: WebtoonUser::class)]
+#[AsEntityListener(event: Events::postRemove, method: 'followCreatedOrRemoved', entity: WebtoonUser::class)]
+#[AsDoctrineListener(event: Events::postFlush)]
 final class WebtoonCacheInvalidatorListener
 {
+    /** @var array<string, true> */
+    private array $tags = [];
+
     public function __construct(
         private readonly TagAwareCacheInterface $cache
     ) {}
 
-    public function postPersist(): void
+    public function webtoonChanged(): void
     {
-        $this->invalidate();
+        $this->tags['webtoons_list'] = true;
     }
 
-    public function postUpdate(): void
+    public function followCreatedOrRemoved(WebtoonUser $suivi): void
     {
-        $this->invalidate();
+        $this->followChanged($suivi, null !== $suivi->getRate());
     }
 
-    public function postRemove(): void
+    public function followUpdated(WebtoonUser $suivi, PreUpdateEventArgs $args): void
     {
-        $this->invalidate();
+        $this->followChanged($suivi, $args->hasChangedField('rate'));
     }
 
-    private function invalidate(): void
+    // Vidé seulement une fois en base : vidé plus tôt, le cache pourrait être rempli à nouveau avec l'ancien état
+    // par une requête simultanée
+    public function postFlush(): void
     {
-        $this->cache->invalidateTags(['webtoons_list']);
+        if ([] === $this->tags) {
+            return;
+        }
+
+        $tags = array_keys($this->tags);
+        $this->tags = [];
+        $this->cache->invalidateTags($tags);
+    }
+
+    private function followChanged(WebtoonUser $suivi, bool $rateChanged): void
+    {
+        // Le lecteur est noté tout de suite : quand un compte est supprimé, son id disparaît avant la fin du flush
+        $this->tags['user_'.$suivi->getReader()?->getId()] = true;
+
+        // La note moyenne est recalculée par une requête DQL, qui ne déclenche pas webtoonChanged() : sans ce tag,
+        // les listings des autres utilisateurs triés par note garderaient l'ancien ordre
+        if ($rateChanged) {
+            $this->tags['webtoons_list'] = true;
+        }
     }
 }

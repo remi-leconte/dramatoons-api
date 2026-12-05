@@ -305,6 +305,21 @@ final class WebtoonListingTest extends ApiTestCase
         $this->assertSame([$ancien->getId(), $recent->getId()], $this->bibliothequeParModification($lecteur));
     }
 
+    #[TestDox('Bibliothèque, tri « Modification » : un PATCH qui ne change rien ne modifie pas la date du suivi')]
+    public function testTriModificationPatchSansChangement(): void
+    {
+        $lecteur = UserFactory::createOne();
+        $ancien = WebtoonFactory::new()->publie()->create();
+        $recent = WebtoonFactory::new()->publie()->create();
+        $suiviAncien = WebtoonUserFactory::createOne(['reader' => $lecteur, 'webtoon' => $ancien, 'state' => 'reading', 'rate' => 5, 'updated' => new \DateTimeImmutable('-2 days')]);
+        WebtoonUserFactory::createOne(['reader' => $lecteur, 'webtoon' => $recent, 'state' => 'reading', 'updated' => new \DateTimeImmutable('-1 day')]);
+
+        $this->patch($lecteur, '/webtoon_users/'.$suiviAncien->getId(), ['state' => 'reading', 'rate' => 5]);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSame([$recent->getId(), $ancien->getId()], $this->bibliothequeParModification($lecteur));
+    }
+
     #[TestDox('Bibliothèque, tri « Modification » : un suivi créé passe en tête ; sans date de suivi (webtoon créé sans suivi, ancien suivi), le webtoon est rangé par sa propre date de modification')]
     public function testTriModificationSansDateDeSuivi(): void
     {
@@ -421,6 +436,82 @@ final class WebtoonListingTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(201);
         $this->assertSame([$webtoon->getId()], $this->listing($lecteur, 'bibliotheque'));
+    }
+
+    #[TestDox('Cache : un suivi modifié puis supprimé est aussitôt pris en compte dans la bibliothèque')]
+    public function testCacheInvalideALaModificationEtSuppressionDUnSuivi(): void
+    {
+        $lecteur = UserFactory::createOne();
+        $webtoon = WebtoonFactory::new()->publie()->create();
+        $suivi = WebtoonUserFactory::createOne(['reader' => $lecteur, 'webtoon' => $webtoon, 'state' => 'reading']);
+        $this->assertSame([$webtoon->getId()], $this->listing($lecteur, 'bibliotheque', ['status[]' => 'reading']));
+
+        $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['state' => 'pause']);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([], $this->listing($lecteur, 'bibliotheque', ['status[]' => 'reading']));
+        $this->assertSame([$webtoon->getId()], $this->listing($lecteur, 'bibliotheque'));
+
+        $this->client($lecteur)->request('DELETE', '/webtoon_users/'.$suivi->getId());
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame([], $this->listing($lecteur, 'bibliotheque'));
+    }
+
+    #[TestDox('Cache : une note ajoutée, modifiée ou retirée change aussitôt l’ordre du tri par note chez les autres utilisateurs')]
+    public function testCacheInvalideAuChangementDeNote(): void
+    {
+        $noteCinq = WebtoonFactory::new()->publie()->create();
+        $noteSix = WebtoonFactory::new()->publie()->create();
+        WebtoonUserFactory::createOne(['webtoon' => $noteCinq, 'rate' => 5]);
+        WebtoonUserFactory::createOne(['webtoon' => $noteSix, 'rate' => 6]);
+        $autre = UserFactory::createOne();
+        $parNote = fn (): array => $this->listing($autre, 'catalogue', ['sortBy' => 'rating', 'sortOrder' => 'desc']);
+        $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote());
+
+        $lecteur = UserFactory::createOne();
+        $reponse = $this->post($lecteur, '/webtoon_users', ['webtoon' => '/webtoons/'.$noteCinq->getId(), 'rate' => 10]);
+        $this->assertResponseStatusCodeSame(201);
+        $this->assertSame([$noteCinq->getId(), $noteSix->getId()], $parNote(), 'note ajoutée : moyenne 7,5');
+
+        $suivi = '/webtoon_users/'.$reponse->toArray()['id'];
+        $this->patch($lecteur, $suivi, ['rate' => 1]);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote(), 'note modifiée : moyenne 3');
+
+        $this->patch($lecteur, $suivi, ['rate' => 10]);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([$noteCinq->getId(), $noteSix->getId()], $parNote(), 'note modifiée : moyenne 7,5');
+
+        $this->client($lecteur)->request('DELETE', $suivi);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote(), 'suivi noté supprimé : moyenne 5');
+    }
+
+    #[TestDox('Cache : un changement de chapitre ou d’état sans note ne vide pas le cache des listings des autres utilisateurs')]
+    public function testCacheGardeAuChangementDeChapitreOuDEtat(): void
+    {
+        $autre = UserFactory::createOne();
+        $lecteur = UserFactory::createOne();
+        $suivi = WebtoonUserFactory::createOne(['reader' => $lecteur, 'webtoon' => WebtoonFactory::new()->publie(), 'state' => 'reading']);
+        $cache = WebtoonFactory::createOne();
+        $catalogue = $this->listing($autre, 'catalogue');
+
+        // Publié par une requête DQL, qui ne vide pas le cache : il n'apparaît que si le cache est vidé ensuite
+        static::getContainer()->get('doctrine')->getManager()
+            ->createQuery('UPDATE App\Entity\Webtoon w SET w.publish = true WHERE w.id = :id')
+            ->setParameter('id', $cache->getId())
+            ->execute();
+
+        $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['bookmark' => 12]);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($catalogue, $this->listing($autre, 'catalogue'), 'chapitre changé');
+
+        $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['state' => 'pause']);
+        $this->assertResponseIsSuccessful();
+        $this->assertSame($catalogue, $this->listing($autre, 'catalogue'), 'état changé');
+
+        $this->patch($lecteur, '/webtoon_users/'.$suivi->getId(), ['rate' => 7]);
+        $this->assertResponseIsSuccessful();
+        $this->assertContains($cache->getId(), $this->listing($autre, 'catalogue'), 'note changée : le cache est vidé');
     }
 
     #[TestDox('Aucun listing ne montre les suivis des autres utilisateurs')]

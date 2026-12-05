@@ -124,4 +124,23 @@ final class SuppressionCompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(403);
         $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($this->utilisateurSupprime->getId()));
     }
+
+    #[TestDox('Compte supprimé : ses notes retirées changent aussitôt l’ordre du tri par note chez les autres utilisateurs')]
+    public function testSuppressionChangeLeTriParNote(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $noteCinq = WebtoonFactory::new()->publie()->create();
+        $noteSix = WebtoonFactory::new()->publie()->create();
+        WebtoonUserFactory::createOne(['webtoon' => $noteCinq, 'rate' => 5]);
+        WebtoonUserFactory::createOne(['webtoon' => $noteSix, 'rate' => 6]);
+        WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => $noteCinq, 'rate' => 10]);
+        $autre = UserFactory::createOne();
+        $parNote = fn (): array => $this->listing($autre, 'catalogue', ['sortBy' => 'rating', 'sortOrder' => 'desc']);
+        $this->assertSame([$noteCinq->getId(), $noteSix->getId()], $parNote());
+
+        $this->supprimer($utilisateur, $utilisateur);
+        $this->assertResponseStatusCodeSame(204);
+
+        $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote());
+    }
 }

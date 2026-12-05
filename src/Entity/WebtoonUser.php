@@ -10,7 +10,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
-use App\State\WebtoonUserProcessor;
+use App\State\WebtoonUserCreateProvider;
 use App\Repository\WebtoonUserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -18,6 +18,7 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: WebtoonUserRepository::class)]
+#[ORM\HasLifecycleCallbacks]
 #[UniqueEntity(
     fields: ['reader', 'webtoon'],
     message: 'Vous suivez déjà ce webtoon.',
@@ -46,18 +47,17 @@ use Symfony\Component\Validator\Constraints as Assert;
             securityPostDenormalizeMessage: "Webtoon introuvable.",
             denormalizationContext: ['groups' => ['webtoon_user:write', 'webtoon_user:create']],
             normalizationContext: ['groups' => ['webtoon:read'], 'skip_null_values' => false],
-            processor: WebtoonUserProcessor::class
+            read: true,
+            provider: WebtoonUserCreateProvider::class
         ),
         new Patch(
             security: "object.getReader() == user",
             securityMessage: "Ce suivi ne vous appartient pas.",
-            denormalizationContext: ['groups' => ['webtoon_user:write']],
-            processor: WebtoonUserProcessor::class
+            denormalizationContext: ['groups' => ['webtoon_user:write']]
         ),
         new Delete(
             security: "object.getReader() == user",
-            securityMessage: "Ce suivi ne vous appartient pas.",
-            processor: WebtoonUserProcessor::class
+            securityMessage: "Ce suivi ne vous appartient pas."
         ),
     ],
     normalizationContext: ['groups' => ['webtoon_user:read', 'webtoon:read'], 'skip_null_values' => false]
@@ -96,6 +96,11 @@ final class WebtoonUser
     // antérieur à ce champ
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $updated = null;
+
+    public function __construct()
+    {
+        $this->updated = new \DateTimeImmutable();
+    }
 
     public function getId(): ?int
     {
@@ -172,6 +177,12 @@ final class WebtoonUser
         $this->updated = $updated;
 
         return $this;
+    }
+
+    #[ORM\PreUpdate]
+    public function onPreUpdate(): void
+    {
+        $this->updated = new \DateTimeImmutable();
     }
 
     public function isFollowing(): bool
