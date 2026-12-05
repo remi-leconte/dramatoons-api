@@ -95,6 +95,17 @@ final class WebtoonParametresTest extends ApiTestCase
         $this->assertArrayHasKey('next', $reponse['view']);
     }
 
+    #[TestDox('Pagination : une page inférieure à 1 ou une taille de page négative donne 400')]
+    public function testPaginationInvalide(): void
+    {
+        $lecteur = UserFactory::createOne();
+
+        foreach ([['page' => '0'], ['page' => '-1'], ['itemsPerPage' => '-1']] as $parametres) {
+            $this->client($lecteur)->request('GET', '/webtoons', ['query' => ['mode' => 'catalogue'] + $parametres]);
+            $this->assertResponseStatusCodeSame(400, (string) json_encode($parametres));
+        }
+    }
+
     #[TestDox('pagination=false : tous les webtoons d’un coup, sans page suivante (l’extension lit toute la bibliothèque)')]
     public function testSansPagination(): void
     {

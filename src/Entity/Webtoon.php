@@ -36,7 +36,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
             paginationItemsPerPage: 20,
             paginationClientItemsPerPage: true,
             paginationMaximumItemsPerPage: 30,
-            // L'extension lit toute la bibliothèque d'un coup (pagination=false)
+            // L'extension lit toute la bibliothèque d'un coup (pagination=false). Limite : accepté dans tous les modes, et
+            // lève le plafond de 30 par page
             paginationClientEnabled: true,
             parameters: [
                 'mode' => new QueryParameter(

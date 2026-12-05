@@ -34,12 +34,13 @@ final class WebtoonProvider implements ProviderInterface
             return [];
         }
 
-        // Valeurs déjà validées par API Platform (paramètres de l'opération GetCollection de Webtoon)
+        // Valeurs validées par API Platform ; les défauts sont ceux des paramètres de l'opération GetCollection de
+        // Webtoon, et un filtre absent vaut null
         $parametres = $operation->getParameters();
-        $valeur = static function (string $cle, mixed $defaut = null) use ($parametres): mixed {
+        $valeur = static function (string $cle) use ($parametres): mixed {
             $valeur = $parametres?->get($cle)?->getValue();
 
-            return null === $valeur || $valeur instanceof ParameterNotFound ? $defaut : $valeur;
+            return $valeur instanceof ParameterNotFound ? null : $valeur;
         };
 
         $paginationEnabled = $this->pagination->isEnabled($operation, $context);
@@ -47,10 +48,10 @@ final class WebtoonProvider implements ProviderInterface
 
         $queryParams = [
             'mode' => $valeur('mode'),
-            'title' => $valeur('title', ''),
-            'status' => $valeur('status', []),
-            'exclude_status' => $valeur('exclude_status', []),
-            'statusWebtoon' => $valeur('statusWebtoon', ''),
+            'title' => $valeur('title'),
+            'status' => $valeur('status'),
+            'exclude_status' => $valeur('exclude_status'),
+            'statusWebtoon' => $valeur('statusWebtoon'),
             'id' => $valeur('id'),
             'publish' => $valeur('publish'),
             'page' => $page,
