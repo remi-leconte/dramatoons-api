@@ -12,6 +12,8 @@ use App\Tests\Factory\WebtoonFactory;
 use App\Tests\Factory\WebtoonUserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 #[TestDox('Suppression d’un compte (DELETE /users/{id}) et compte « Utilisateur supprimé »')]
 final class SuppressionCompteTest extends ApiTestCase
@@ -123,5 +125,45 @@ final class SuppressionCompteTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(403);
         $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($this->utilisateurSupprime->getId()));
+    }
+
+    #[TestDox('Compte supprimé : ses notes retirées changent aussitôt l’ordre du tri par note chez les autres utilisateurs')]
+    public function testSuppressionChangeLeTriParNote(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $noteCinq = WebtoonFactory::new()->publie()->create();
+        $noteSix = WebtoonFactory::new()->publie()->create();
+        WebtoonUserFactory::createOne(['webtoon' => $noteCinq, 'rate' => 5]);
+        WebtoonUserFactory::createOne(['webtoon' => $noteSix, 'rate' => 6]);
+        WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => $noteCinq, 'rate' => 10]);
+        $autre = UserFactory::createOne();
+        $parNote = fn (): array => $this->listing($autre, 'catalogue', ['sortBy' => 'rating', 'sortOrder' => 'desc']);
+        $this->assertSame([$noteCinq->getId(), $noteSix->getId()], $parNote());
+
+        $this->supprimer($utilisateur, $utilisateur);
+        $this->assertResponseStatusCodeSame(204);
+
+        $this->assertSame([$noteSix->getId(), $noteCinq->getId()], $parNote());
+    }
+
+    #[TestDox('Compte supprimé : le cache de ses listings est vidé, même si ses suivis n’ont pas de note')]
+    public function testSuppressionVideLeCacheDuLecteur(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => WebtoonFactory::new()->publie(), 'state' => 'reading', 'rate' => null]);
+        $tag = 'user_'.$utilisateur->getId();
+        // Clé unique : le cache Redis de test n'est vidé qu'au lancement de composer test
+        $cle = uniqid('test_suppression_');
+        static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static function (ItemInterface $item) use ($tag): string {
+            $item->tag([$tag]);
+
+            return 'en cache';
+        });
+        $this->assertSame('en cache', static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static fn (): string => 'vidé'));
+
+        $this->supprimer($utilisateur, $utilisateur);
+        $this->assertResponseStatusCodeSame(204);
+
+        $this->assertSame('vidé', static::getContainer()->get(TagAwareCacheInterface::class)->get($cle, static fn (): string => 'vidé'));
     }
 }

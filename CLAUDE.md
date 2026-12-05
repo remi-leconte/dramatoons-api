@@ -39,7 +39,7 @@ docker compose exec php composer test                             # tests PHPUni
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, avec son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
-  - `WebtoonUserProcessor` : force `reader` = utilisateur courant, date `updated` ;
+  - `WebtoonUserCreateProvider` : suivi à créer par `POST /webtoon_users` (`read: true`), dont `reader` est déjà l'utilisateur courant quand API Platform le remplit et le valide ;
   - `WebtoonCoverProcessor` : enregistre la couverture par `UploadHandler` de VichUploader, puis passe la main au processor de Doctrine ;
   - `UserProcessor` : hache le mot de passe, envoie le mail de vérification ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`) : actions sur un compte ;
@@ -51,7 +51,7 @@ docker compose exec php composer test                             # tests PHPUni
   - `UploadedFileDenormalizer` : laisse passer tel quel un fichier envoyé en `multipart`, repris de la même documentation ;
   - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
   - `UserContextBuilder` : groupes selon le rôle : `webtoon:write:modo` (`publish`) à partir de MODO, seulement en complément de `webtoon:write` (pas sur la couverture) ; `user:read:owner` en lecture au propriétaire et à l'admin ; `user:patch:owner` (login, email, mot de passe) au propriétaire ; `user:patch:admin` (login, email, un seul rôle, `publish`) à l'admin, sur un compte existant seulement : jamais le mot de passe d'un autre compte.
-- `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache, `lastLogin` et `user` dans la réponse de `/login`.
+- `src/EventListener/` : recalcul des stats d'un webtoon (`averageRating`, `readersCount`) à chaque écriture d'un suivi, invalidation du cache du listing (`WebtoonCacheInvalidatorListener`, seul endroit qui le vide), `lastLogin` et `user` dans la réponse de `/login`.
 - `src/Service/UserMailer.php` : mails de vérification et de mot de passe oublié, modèles dans `templates/mail/`, lien vers `FRONTEND_URL` valable 1 h.
   - Vérification : `symfonycasts/verify-email-bundle`, lien signé, sans rien en base. La signature porte sur l'URL de l'API (`/users/verify?expires&id&signature&token`) : le lien du mail mène au front, qui appelle l'API avec les mêmes paramètres.
   - Mot de passe oublié : `symfonycasts/reset-password-bundle` (entité `ResetPasswordRequest`, `config/packages/reset_password.yaml` : une demande toutes les 20 min par compte).
@@ -81,7 +81,7 @@ Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y 
 - **Filtres** : `title` (titre principal ou secondaire), `status[]` et `exclude_status[]` (état du suivi), `statusWebtoon` (`completed` ou `ongoing`), en mode admin `id` et `publish=false`.
 - **Tri** : `sortBy` = `added` (défaut), `title`, `rating`, `user_rating`, `user_updated` (bibliothèque et extension : dernière modification du suivi, ou du webtoon sans date de suivi ; ailleurs, comme `added`), `id`, `status`, `publish`, `updated` ; `sortOrder` = `ASC` ou `DESC` (casse ignorée ; `DESC` par défaut et pour toute autre valeur). Ex aequo rangés par `id`, pour une pagination stable.
 - **Pagination** : `page`, `itemsPerPage` (20), `pagination=false`. Chaque webtoon porte `userProgress`, le suivi de l'utilisateur courant.
-- **Cache Redis à tags** : ids et total seulement, 10 jours ; `webtoons_list` (écriture sur un webtoon ou un titre) et `user_{id}` (écriture d'un suivi).
+- **Cache Redis à tags** : ids et total seulement, 10 jours ; `webtoons_list` (écriture sur un webtoon ou un titre, ou d'un suivi qui change la note) et `user_{id}` (écriture d'un suivi), vidés après le flush.
 
 ## Tests
 PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test (ses clés contiennent des ids que la base recréée réutilise), puis lance PHPUnit.
