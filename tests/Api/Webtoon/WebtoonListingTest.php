@@ -59,25 +59,28 @@ final class WebtoonListingTest extends ApiTestCase
         ];
     }
 
-    #[TestDox('Un visiteur non connecté ne reçoit aucun webtoon, quel que soit le mode')]
+    #[TestDox('Un visiteur non connecté ne reçoit aucun webtoon, quel que soit le mode (403 pour l’administration)')]
     public function testVisiteurNonConnecte(): void
     {
         WebtoonFactory::new()->publie()->create();
 
-        foreach (['catalogue', 'search', 'bibliotheque', 'ext', 'admin'] as $mode) {
+        foreach (['catalogue', 'search', 'bibliotheque', 'ext'] as $mode) {
             $this->assertSame([], $this->listing(null, $mode), $mode);
         }
+
+        $this->client()->request('GET', '/webtoons', ['query' => ['mode' => 'admin']]);
+        $this->assertResponseStatusCodeSame(403);
     }
 
-    #[TestDox('Sans paramètre mode, la réponse est vide')]
+    #[TestDox('Sans paramètre mode : 422')]
     public function testSansMode(): void
     {
         WebtoonFactory::new()->publie()->create();
 
-        $reponse = $this->client(UserFactory::createOne())->request('GET', '/webtoons');
+        $this->client(UserFactory::createOne())->request('GET', '/webtoons');
 
-        $this->assertResponseIsSuccessful();
-        $this->assertSame([], $reponse->toArray()['member']);
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertJsonContains(['violations' => [['propertyPath' => 'mode']]]);
     }
 
     #[TestDox('Bibliothèque : les webtoons suivis (état, chapitre ou note, même « Pas intéressé » ou dépubliés) et les webtoons dépubliés créés, rien d’autre')]
@@ -192,12 +195,14 @@ final class WebtoonListingTest extends ApiTestCase
         $this->assertMemesWebtoons($donnees['depublies'], $this->listing(UserFactory::new()->moderateur()->create(), 'admin', ['publish' => 'false']));
     }
 
-    #[TestDox('Administration demandée par un utilisateur : il ne reçoit que sa bibliothèque')]
+    #[TestDox('Administration demandée par un utilisateur : 403')]
     public function testAdministrationParUnUtilisateur(): void
     {
         $donnees = $this->jeuDeDonnees();
 
-        $this->assertMemesWebtoons($donnees['bibliotheque'], $this->listing($donnees['lecteur'], 'admin'));
+        $this->client($donnees['lecteur'])->request('GET', '/webtoons', ['query' => ['mode' => 'admin']]);
+
+        $this->assertResponseStatusCodeSame(403);
     }
 
     #[TestDox('Administration : tri par identifiant, titre, statut, publication ou date de modification, croissant et décroissant (sortOrder en minuscules ou en majuscules), pour un modérateur et un administrateur')]

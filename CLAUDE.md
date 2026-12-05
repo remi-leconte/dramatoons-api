@@ -37,7 +37,7 @@ docker compose exec php composer test                             # tests PHPUni
 - `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`.
 - `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, renvoi du lien de vérification). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
 - `src/State/` :
-  - `WebtoonProvider` : listing de `GET /webtoons`, avec son cache Redis (voir plus bas) ;
+  - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserCreateProvider` : suivi à créer par `POST /webtoon_users` (`read: true`), dont `reader` est déjà l'utilisateur courant quand API Platform le remplit et le valide ;
   - `WebtoonCoverProcessor` : enregistre la couverture par `UploadHandler` de VichUploader, puis passe la main au processor de Doctrine ;
@@ -76,11 +76,11 @@ docker compose exec php composer test                             # tests PHPUni
 Filtres de relation (`reader`, `webtoon` de `/webtoon_users` et `/webtoon_titles`, `IriFilter`) : seule une IRI est acceptée (`/users/12`) ; un id seul, une valeur vide ou un texte ne trouvent rien, alors que les autres filtres ignorent une valeur vide.
 
 ## Listing `GET /webtoons`
-Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y est ignoré).
-- **`mode`** (obligatoire, sinon réponse vide) : `bibliotheque` (suivis avec un état, un chapitre non nul ou une note, et dépubliés créés par l'utilisateur), `catalogue` et `search` (publiés), `ext` (comme `bibliotheque`, pour l'extension), `admin` (tous, à partir de MODO, sinon bibliothèque).
-- **Filtres** : `title` (titre principal ou secondaire), `status[]` et `exclude_status[]` (état du suivi), `statusWebtoon` (`completed` ou `ongoing`), en mode admin `id` et `publish=false`.
-- **Tri** : `sortBy` = `added` (défaut), `title`, `rating`, `user_rating`, `user_updated` (bibliothèque et extension : dernière modification du suivi, ou du webtoon sans date de suivi ; ailleurs, comme `added`), `id`, `status`, `publish`, `updated` ; `sortOrder` = `ASC` ou `DESC` (casse ignorée ; `DESC` par défaut et pour toute autre valeur). Ex aequo rangés par `id`, pour une pagination stable.
-- **Pagination** : `page`, `itemsPerPage` (20), `pagination=false`. Chaque webtoon porte `userProgress`, le suivi de l'utilisateur courant.
+Lu par `WebtoonProvider`, et non par les filtres d'API Platform (`order[…]` y est ignoré). Les paramètres sont déclarés sur l'opération `GetCollection` de `Webtoon` (`parameters`, avec leurs valeurs permises et par défaut) : une valeur invalide donne 422, et le provider lit les valeurs validées.
+- **`mode`** (obligatoire) : `bibliotheque` (suivis avec un état, un chapitre non nul ou une note, et dépubliés créés par l'utilisateur), `catalogue` et `search` (publiés), `ext` (comme `bibliotheque`, pour l'extension), `admin` (tous, MODO seulement : 403 sinon). Un visiteur non connecté reçoit une liste vide (403 pour `admin`).
+- **Filtres** : `title` (titre principal ou secondaire), `status[]` et `exclude_status[]` (état du suivi), `statusWebtoon` (`completed` ou `ongoing`), `id`, et en mode admin `publish=false`. Un `id` ou un `title` vide est ignoré.
+- **Tri** : `sortBy` = `added` (défaut), `title`, `rating`, `user_rating`, `user_updated` (bibliothèque et extension : dernière modification du suivi, ou du webtoon sans date de suivi ; ailleurs, comme `added`), `id`, `status`, `publish`, `updated` ; `sortOrder` = `asc`, `desc`, `ASC` ou `DESC` (`desc` par défaut). Ex aequo rangés par `id`, pour une pagination stable.
+- **Pagination** : par API Platform (service `Pagination`) : `page`, `itemsPerPage` (20 par défaut, 30 au plus), `pagination=false` (l'extension lit toute la bibliothèque d'un coup). Chaque webtoon porte `userProgress`, le suivi de l'utilisateur courant.
 - **Cache Redis à tags** : ids et total seulement, 10 jours ; `webtoons_list` (écriture sur un webtoon ou un titre, ou d'un suivi qui change la note) et `user_{id}` (écriture d'un suivi), vidés après le flush.
 
 ## Tests

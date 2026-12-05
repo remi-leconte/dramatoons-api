@@ -64,6 +64,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 )]
 final class WebtoonUser
 {
+    public const STATES = ['reading', 'pause', 'break', 'completed'];
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]

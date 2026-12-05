@@ -115,7 +115,7 @@ abstract class ApiTestCase extends BaseApiTestCase
     /**
      * Ids des webtoons renvoyés par le listing, dans l'ordre.
      *
-     * @param array<string, string> $parametres
+     * @param array<string, string|list<string>> $parametres
      *
      * @return list<int>
      */
