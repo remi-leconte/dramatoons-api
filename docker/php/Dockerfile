@@ -8,6 +8,7 @@ RUN apk add --no-cache \
 
 RUN docker-php-ext-install \
     intl \
+    pcntl \
     pdo_mysql \
     zip \
     opcache
