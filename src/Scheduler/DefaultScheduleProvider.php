@@ -15,8 +15,9 @@ final class DefaultScheduleProvider implements ScheduleProviderInterface
 
     public function getSchedule(): Schedule
     {
+        // Heure fixe : sans « from », l'heure de passage dépendrait du premier démarrage du worker
         return (new Schedule())->add(
-            RecurringMessage::every('1 day', new RunCommandMessage(self::CLEAR_EXPIRED_REFRESH_TOKENS)),
+            RecurringMessage::every('1 day', new RunCommandMessage(self::CLEAR_EXPIRED_REFRESH_TOKENS), from: '04:00'),
         );
     }
 }
