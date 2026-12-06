@@ -8,3 +8,6 @@ framework:
             cache.redis_tag_aware:
                 adapter: cache.adapter.redis
                 tags: true
+            # Marques de coupure des sessions (gesdinet_jwt_refresh_token.yaml) : à partager entre les processus
+            cache.revocation_sessions:
+                adapter: cache.adapter.redis

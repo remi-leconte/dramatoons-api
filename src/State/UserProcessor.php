@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
 use App\Repository\ResetPasswordRequestRepository;
 use App\Service\UserMailer;
+use Gesdinet\JWTRefreshTokenBundle\Model\RevokeRefreshTokenManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -17,7 +18,8 @@ final class UserProcessor implements ProcessorInterface
         private ProcessorInterface $persistProcessor,
         private UserPasswordHasherInterface $passwordHasher,
         private UserMailer $userMailer,
-        private ResetPasswordRequestRepository $resetPasswordRequestRepository
+        private ResetPasswordRequestRepository $resetPasswordRequestRepository,
+        private RevokeRefreshTokenManagerInterface $refreshTokenManager
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -42,6 +44,8 @@ final class UserProcessor implements ProcessorInterface
             }
         }
 
+        $deactivated = $previousData instanceof User && $previousData->isPublish() && !$data->isPublish();
+
         // On prépare le drapeau avant la persistance
         $shouldSendEmail = $isNew || $emailChanged;
 
@@ -56,6 +60,10 @@ final class UserProcessor implements ProcessorInterface
         // Un lien de mot de passe oublié déjà envoyé, peut-être à l'ancienne adresse, ne doit plus permettre de prendre le compte
         if ($emailChanged || $passwordChanged) {
             $this->resetPasswordRequestRepository->removeRequests($data);
+        }
+
+        if ($passwordChanged || $deactivated) {
+            $this->refreshTokenManager->revokeAllForUser($data);
         }
 
         return $result;
