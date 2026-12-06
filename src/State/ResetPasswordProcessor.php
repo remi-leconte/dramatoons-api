@@ -7,6 +7,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Dto\ResetPasswordInput;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
+use Gesdinet\JWTRefreshTokenBundle\Model\RevokeRefreshTokenManagerInterface;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -22,7 +23,8 @@ final class ResetPasswordProcessor implements ProcessorInterface
     public function __construct(
         private readonly ResetPasswordHelperInterface $resetPasswordHelper,
         private readonly UserPasswordHasherInterface $passwordHasher,
-        private readonly EntityManagerInterface $entityManager
+        private readonly EntityManagerInterface $entityManager,
+        private readonly RevokeRefreshTokenManagerInterface $refreshTokenManager
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -41,6 +43,7 @@ final class ResetPasswordProcessor implements ProcessorInterface
         $user->setPassword($this->passwordHasher->hashPassword($user, (string) $data->password));
 
         $this->entityManager->flush();
+        $this->refreshTokenManager->revokeAllForUser($user);
 
         return null;
     }

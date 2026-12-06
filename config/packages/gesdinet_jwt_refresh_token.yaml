@@ -3,3 +3,7 @@ gesdinet_jwt_refresh_token:
     single_use: true
     ttl_update: true
     ttl: 2592000 # 30 jours
+    block_jwts_on_revocation:
+        enabled: true
+        cache: cache.revocation_sessions
+        ttl: 3600 # au moins lexik_jwt_authentication.token_ttl, sinon les plus vieux JWT redeviennent valables

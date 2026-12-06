@@ -8,3 +8,15 @@ framework:
             cache.redis_tag_aware:
                 adapter: cache.adapter.redis
                 tags: true
+            # Marques de coupure des sessions (gesdinet_jwt_refresh_token.yaml) : en base et non dans Redis,
+            # qui peut les évincer (allkeys-lru en prod) alors qu'une marque perdue rend valables les JWT d'un intrus
+            cache.revocation_sessions:
+                adapter: cache.adapter.revocation_sessions
+
+services:
+    # La table porte le nom de ce qu'elle garde, plutôt que le cache_items par défaut de l'adaptateur
+    cache.adapter.revocation_sessions:
+        parent: cache.adapter.doctrine_dbal
+        abstract: true
+        arguments:
+            index_3: { db_table: revocation_sessions }
