@@ -10,6 +10,18 @@ services:
     networks:
       - api_internal_network
 
+  # Exécute les tâches planifiées de src/Scheduler/ ; redémarré toutes les heures pour libérer la mémoire
+  worker:
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+    command: [ "php", "bin/console", "messenger:consume", "scheduler_default", "--time-limit=3600", "--memory-limit=128M" ]
+    networks:
+      - api_internal_network
+
   nginx:
     image: nginx:1.31.3-alpine3.24
     restart: unless-stopped

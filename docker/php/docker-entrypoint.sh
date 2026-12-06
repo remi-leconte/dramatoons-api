@@ -13,5 +13,10 @@ if [ "$1" = 'php-fpm' ]; then
     su-exec www-data php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 fi
 
+# Le worker lance la console : elle ne doit pas tourner en root
+if [ "$1" = 'php' ]; then
+    exec su-exec www-data "$@"
+fi
+
 # Lancement de PHP-FPM (il gère lui-même la baisse de privilèges vers www-data)
 exec "$@"
