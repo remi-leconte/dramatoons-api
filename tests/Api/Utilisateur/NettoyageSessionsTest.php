@@ -47,7 +47,17 @@ final class NettoyageSessionsTest extends ApiTestCase
 
         $this->assertCount(1, $taches);
         $this->assertSame('every 1 day', (string) $taches[0]->getTrigger());
-        $this->assertSame('04:00:00', $taches[0]->getTrigger()->getNextRunDate(new \DateTimeImmutable())->format('H:i:s'));
+        $this->assertSame('04:00:00 UTC', $taches[0]->getTrigger()->getNextRunDate(new \DateTimeImmutable())->setTimezone(new \DateTimeZone('UTC'))->format('H:i:s e'));
+
+        // Un date.timezone ajouté à l'image ne doit pas décaler le passage
+        $fuseau = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+        try {
+            $tache = (new DefaultScheduleProvider())->getSchedule()->getRecurringMessages()[0];
+            $this->assertSame('04:00:00', $tache->getTrigger()->getNextRunDate(new \DateTimeImmutable())->setTimezone(new \DateTimeZone('UTC'))->format('H:i:s'));
+        } finally {
+            date_default_timezone_set($fuseau);
+        }
         $message = $this->message($taches[0]);
         $this->assertInstanceOf(RunCommandMessage::class, $message);
         $this->assertSame('gesdinet:jwt:clear --direct', $message->input);

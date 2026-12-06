@@ -2,6 +2,7 @@
 
 namespace App\Scheduler;
 
+use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\Console\Messenger\RunCommandMessage;
 use Symfony\Component\Scheduler\Attribute\AsSchedule;
 use Symfony\Component\Scheduler\RecurringMessage;
@@ -15,9 +16,12 @@ final class DefaultScheduleProvider implements ScheduleProviderInterface
 
     public function getSchedule(): Schedule
     {
-        // Heure fixe : sans « from », l'heure de passage dépendrait du premier démarrage du worker
+        // Heure fixe : sans « from », l'heure de passage dépendrait du premier démarrage du worker.
+        // En UTC explicite, pour ne pas suivre un date.timezone ajouté à l'image ; DatePoint lit l'horloge de Symfony (testable).
+        $from = new DatePoint('04:00', new \DateTimeZone('UTC'));
+
         return (new Schedule())->add(
-            RecurringMessage::every('1 day', new RunCommandMessage(self::CLEAR_EXPIRED_REFRESH_TOKENS), from: '04:00'),
+            RecurringMessage::every('1 day', new RunCommandMessage(self::CLEAR_EXPIRED_REFRESH_TOKENS), from: $from),
         );
     }
 }
