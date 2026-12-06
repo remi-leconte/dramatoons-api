@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=../schema.json
+# Aucun transport : tout message (Scheduler, mails, API Platform) est traité sur-le-champ, et le worker ne consomme
+# que scheduler_default. Avant d'ajouter un transport ou un routage, lire le piège décrit dans CLAUDE.md (Messenger).
+messenger: ~
