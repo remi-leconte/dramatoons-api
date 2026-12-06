@@ -1,11 +1,14 @@
 # yaml-language-server: $schema=../schema.json
 scheduler:
+    # Comportement par défaut de Symfony 9 (ne pas le définir est déprécié) : un routage Messenger ajouté
+    # pour RunCommandMessage ou « * » enverrait la tâche à ce transport au lieu de l'exécuter dans le worker
     use_messenger_routing: true
 
     schedules:
         default:
             # L'état survit au redémarrage horaire du worker ; plusieurs passages manqués ne donnent qu'une exécution.
-            # Limite acceptée : rangé dans le cache Redis (allkeys-lru en prod), il peut être évincé ou vidé ;
+            # Il est rangé dans cache.scheduler, que Symfony dérive de cache.app, donc dans Redis (cache.yaml).
+            # Limite acceptée : Redis (allkeys-lru en prod) peut l'évincer, ou un vidage du cache l'effacer ;
             # le planning repart alors de zéro, sans rattraper un passage manqué pendant un arrêt du worker.
             stateful: true
             process_only_last_missed_run: true
