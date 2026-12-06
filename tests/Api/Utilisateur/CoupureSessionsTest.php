@@ -3,6 +3,7 @@
 namespace App\Tests\Api\Utilisateur;
 
 use App\Entity\User;
+use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
@@ -27,6 +28,8 @@ final class CoupureSessionsTest extends ApiTestCase
     {
         $this->client()->request('GET', '/me', ['auth_bearer' => $session['token']]);
         $this->assertResponseStatusCodeSame(401);
+        // Le front déconnecte sur ce message sans tenter de renouvellement : seul « Expired JWT Token » en déclenche un
+        $this->assertJsonContains(['message' => 'Invalid JWT Token']);
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $session['refresh_token']]]);
         $this->assertResponseStatusCodeSame(401);
@@ -138,6 +141,22 @@ final class CoupureSessionsTest extends ApiTestCase
         $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['publish' => true]);
         $this->assertResponseIsSuccessful();
         $this->assertSessionCoupee($session);
+    }
+
+    #[TestDox('Un compte désactivé sans coupure de ses sessions est quand même refusé à sa requête suivante')]
+    public function testCompteDesactiveRefuseAChaqueRequete(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $session = $this->session($utilisateur);
+
+        // Directement en base, sans passer par l'API qui couperait aussi les sessions : seul UserChecker refuse
+        $enBase = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId());
+        $enBase->setPublish(false);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $this->client()->request('GET', '/me', ['auth_bearer' => $session['token']]);
+        $this->assertResponseStatusCodeSame(401);
+        $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
     }
 
     #[TestDox('Un changement de rôle par un administrateur ne coupe pas les sessions')]
