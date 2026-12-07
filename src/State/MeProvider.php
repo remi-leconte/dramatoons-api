@@ -32,6 +32,7 @@ final class MeProvider implements ProviderInterface
             email: (string) $user->getEmail(),
             total: $this->webtoonRepository->countLibrary($user),
             username: $user->getUserIdentifier(),
+            roles: array_values($user->getRoles()),
         );
     }
 }

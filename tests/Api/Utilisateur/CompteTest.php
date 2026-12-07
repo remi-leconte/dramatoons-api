@@ -11,7 +11,7 @@ use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session (POST /token/refresh)')]
+#[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session de l’extension (POST /token/refresh)')]
 final class CompteTest extends ApiTestCase
 {
     /**
@@ -185,7 +185,7 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('La session dure 1 h ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 30 jours à partir de ce renouvellement')]
+    #[TestDox('Extension : la session dure 1 h ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 30 jours à partir de ce renouvellement')]
     public function testDureeDeSession(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);

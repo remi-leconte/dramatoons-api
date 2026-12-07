@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Security\CoupureSessions;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -22,7 +23,8 @@ final class UserDeleteProcessor implements ProcessorInterface
         #[Autowire(service: 'api_platform.doctrine.orm.state.remove_processor')]
         private ProcessorInterface $removeProcessor,
         private UserRepository $userRepository,
-        private EntityManagerInterface $em
+        private EntityManagerInterface $em,
+        private CoupureSessions $coupureSessions
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -44,6 +46,9 @@ final class UserDeleteProcessor implements ProcessorInterface
                     ?? throw new \LogicException(sprintf('Compte « %s » introuvable : lancer app:create-deleted-user.', User::DELETED_USER_LOGIN));
                 $webtoon->setCreator($deletedUser);
             }
+
+            // Avant la suppression, qui efface l'id : une session sans id fait échouer la requête suivante
+            $this->coupureSessions->couperSessionCourante($data);
         }
 
         return $this->removeProcessor->process($data, $operation, $uriVariables, $context);

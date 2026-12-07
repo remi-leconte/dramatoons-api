@@ -6,8 +6,8 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
 use App\Repository\ResetPasswordRequestRepository;
+use App\Security\CoupureSessions;
 use App\Service\UserMailer;
-use Gesdinet\JWTRefreshTokenBundle\Model\RevokeRefreshTokenManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
@@ -19,7 +19,7 @@ final class UserProcessor implements ProcessorInterface
         private UserPasswordHasherInterface $passwordHasher,
         private UserMailer $userMailer,
         private ResetPasswordRequestRepository $resetPasswordRequestRepository,
-        private RevokeRefreshTokenManagerInterface $refreshTokenManager
+        private CoupureSessions $coupureSessions
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -45,6 +45,8 @@ final class UserProcessor implements ProcessorInterface
         }
 
         $deactivated = $previousData instanceof User && $previousData->isPublish() && !$data->isPublish();
+        $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
+        $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
         // On prépare le drapeau avant la persistance
         $shouldSendEmail = $isNew || $emailChanged;
@@ -62,8 +64,11 @@ final class UserProcessor implements ProcessorInterface
             $this->resetPasswordRequestRepository->removeRequests($data);
         }
 
-        if ($passwordChanged || $deactivated) {
-            $this->refreshTokenManager->revokeAllForUser($data);
+        if ($passwordChanged || $deactivated || $loginChanged) {
+            $this->coupureSessions->couperToutes($data);
+        } elseif ($roleChanged) {
+            // L'extension garde sa session : son jeton relit les rôles à chaque requête
+            $this->coupureSessions->couperSite($data);
         }
 
         return $result;
