@@ -7,6 +7,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -89,6 +90,18 @@ final class SessionSiteTest extends ApiTestCase
             'headers' => ['Content-Type' => 'application/merge-patch+json'],
         ]);
         $this->assertSame(200, $reponse->getStatusCode());
+    }
+
+    private function effacerDerniereConnexion(User $utilisateur): void
+    {
+        static::getContainer()->get(Connection::class)->executeStatement('UPDATE user SET lastLogin = NULL WHERE id = ?', [$utilisateur->getId()]);
+    }
+
+    private function derniereConnexion(User $utilisateur): ?\DateTimeInterface
+    {
+        static::ensureKernelShutdown();
+
+        return static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin();
     }
 
     #[TestDox('La connexion renvoie le compte, sans aucun jeton, et pose des cookies httpOnly, SameSite=Strict ; la dernière connexion est enregistrée')]
@@ -243,11 +256,17 @@ final class SessionSiteTest extends ApiTestCase
         $second = $this->navigateurConnecte($utilisateur);
         $rouverts = [$this->sansSession($premier), $this->sansSession($second)];
 
+        $ancien = $utilisateur->getLogin();
+        $intact = $this->sansSession($second);
         $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
 
         foreach ([$premier, $second, ...$rouverts] as $navigateur) {
             $this->assertDeconnecte($navigateur);
         }
+
+        // Login remis à son ancienne valeur : un cookie émis avant, pas utilisé entre-temps, reste refusé
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['login' => $ancien])->getStatusCode());
+        $this->assertDeconnecte($intact);
     }
 
     #[TestDox('Un compte désactivé par un administrateur est refusé dès sa requête suivante sur le site, même rouvert')]
@@ -324,6 +343,41 @@ final class SessionSiteTest extends ApiTestCase
         $navigateur = $this->navigateurConnecte($utilisateur);
         $this->assertSame(['ROLE_USER'], $this->me($navigateur)->toArray()['roles']);
         $this->assertSame(403, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
+    }
+
+    #[TestDox('Un administrateur qui se retire son rôle depuis le site est déconnecté du site, pas de l’extension')]
+    public function testAdministrateurSeRetireSonRole(): void
+    {
+        $admin = UserFactory::new()->administrateur()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($admin);
+        $jeton = $this->connexion($admin->getLogin(), 'secret')->toArray()['token'];
+
+        $this->patchSite($navigateur, $admin, ['roles' => ['ROLE_USER']]);
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertNull($this->seSouvenir($navigateur));
+        $reponse = $this->client()->request('GET', '/me', ['auth_bearer' => $jeton]);
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertSame(['ROLE_USER'], $reponse->toArray()['roles']);
+    }
+
+    #[TestDox('La dernière connexion suit la connexion, la reconnexion par « se souvenir de moi » et le renouvellement de jeton de l’extension, pas chaque requête de l’extension')]
+    public function testDerniereConnexion(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $extension = $this->connexion($utilisateur->getLogin(), 'secret')->toArray();
+
+        $this->effacerDerniereConnexion($utilisateur);
+        $this->assertConnecte($rouvert);
+        $this->assertNotNull($this->derniereConnexion($utilisateur), 'Reconnexion par « se souvenir de moi »');
+
+        $this->effacerDerniereConnexion($utilisateur);
+        $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $extension['token']])->getStatusCode());
+        $this->assertNull($this->derniereConnexion($utilisateur), 'Requête de l’extension');
+
+        $this->assertSame(200, $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $extension['refresh_token']]])->getStatusCode());
+        $this->assertNotNull($this->derniereConnexion($utilisateur), 'Renouvellement de jeton');
     }
 
     #[TestDox('Un changement d’email ne déconnecte pas')]

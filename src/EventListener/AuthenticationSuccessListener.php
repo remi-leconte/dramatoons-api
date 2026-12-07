@@ -5,8 +5,8 @@ namespace App\EventListener;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationSuccessEvent;
+use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\JWTAuthenticator;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\Security\Http\Authenticator\JsonLoginAuthenticator;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 
 final class AuthenticationSuccessListener
@@ -15,13 +15,13 @@ final class AuthenticationSuccessListener
         private readonly EntityManagerInterface $entityManager
     ) {}
 
-    // Une reconnexion par « se souvenir de moi » ou un renouvellement de jeton n'est pas une connexion
+    // Connexion, reconnexion par « se souvenir de moi » ou renouvellement de jeton ; pas chaque requête de l'extension
     #[AsEventListener]
     public function onLoginSuccess(LoginSuccessEvent $event): void
     {
         $user = $event->getUser();
 
-        if (!$user instanceof User || !$event->getAuthenticator() instanceof JsonLoginAuthenticator) {
+        if (!$user instanceof User || $event->getAuthenticator() instanceof JWTAuthenticator) {
             return;
         }
 

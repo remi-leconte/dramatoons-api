@@ -46,6 +46,7 @@ final class UserProcessor implements ProcessorInterface
 
         $deactivated = $previousData instanceof User && $previousData->isPublish() && !$data->isPublish();
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
+        $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
         // On prépare le drapeau avant la persistance
         $shouldSendEmail = $isNew || $emailChanged;
@@ -63,10 +64,10 @@ final class UserProcessor implements ProcessorInterface
             $this->resetPasswordRequestRepository->removeRequests($data);
         }
 
-        if ($passwordChanged || $deactivated) {
+        if ($passwordChanged || $deactivated || $loginChanged) {
             $this->coupureSessions->couperToutes($data);
-        } elseif ($loginChanged) {
-            // Les autres sessions tombent d'elles-mêmes : elles ne retrouvent plus le compte sous son ancien login
+        } elseif ($roleChanged) {
+            // L'extension garde sa session : son jeton relit les rôles à chaque requête
             $this->coupureSessions->couperSessionCourante($data);
         }
 
