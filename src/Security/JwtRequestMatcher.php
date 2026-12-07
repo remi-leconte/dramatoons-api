@@ -13,6 +13,11 @@ final class JwtRequestMatcher implements RequestMatcherInterface
             return true;
         }
 
+        // Connexion et déconnexion du site, même envoyées avec un jeton : le pare-feu de l'extension n'a pas de déconnexion
+        if (str_starts_with($request->getPathInfo(), '/session/')) {
+            return false;
+        }
+
         return str_starts_with((string) $request->headers->get('Authorization'), 'Bearer ');
     }
 }

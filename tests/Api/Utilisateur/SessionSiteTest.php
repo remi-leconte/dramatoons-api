@@ -433,6 +433,12 @@ final class SessionSiteTest extends ApiTestCase
         $site = $this->navigateurConnecte($lecteur);
         $this->assertSame(204, $site->request('POST', '/session/logout')->getStatusCode());
         $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $jeton])->getStatusCode());
+
+        // La déconnexion du site reste celle du site, même envoyée avec le jeton de l'extension (documentation de l'API)
+        $site = $this->navigateurConnecte($lecteur);
+        $this->assertSame(204, $site->request('POST', '/session/logout', ['auth_bearer' => $jeton])->getStatusCode());
+        $this->assertDeconnecte($site);
+        $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $jeton])->getStatusCode());
     }
 
     #[TestDox('Une modification envoyée par une page d’une autre origine, même un sous-domaine, est refusée avec les cookies ; l’extension n’est pas concernée')]

@@ -104,10 +104,11 @@ final class OpenApiFactory implements OpenApiFactoryInterface
             post: new Operation(
                 operationId: 'postSessionLogout',
                 tags: ['Security'],
-                summary: 'Déconnecter le site : session détruite, cookies effacés',
+                summary: 'Déconnecter le site, par son cookie de session (pas par un jeton) : session détruite, cookies effacés',
                 responses: [
                     '204' => new Response('Déconnecté'),
                 ],
+                security: [],
             ),
         ));
 

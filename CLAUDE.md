@@ -3,7 +3,7 @@
 Symfony 8.2, API Platform (JSON-LD et JSON), Doctrine ORM 3, PHP 8.4, MariaDB, Redis.
 Auth, deux pare-feux (`security.yaml`) :
 - `main`, le site : session par cookie (`POST /session/login`, `json_login`) et « se souvenir de moi » signé (`remember_me`, 15 jours prolongés à chaque usage), cookies `httpOnly`, `SameSite=Strict`, `Secure` en prod. Protection CSRF : `SameSite=Strict` arrête les autres sites, et `OrigineListener` refuse une requête qui modifie (pare-feu `main`) si son `Origin` n'est pas dans `CORS_ALLOW_ORIGIN` : les autres sous-domaines de `dramatoons.ovh` (la recette) font partie du même site, et un formulaire multipart part sans requête préalable CORS. Session dans Redis : une session perdue n'est pas une déconnexion, le cookie « se souvenir de moi » la recrée. En dev, le front doit appeler l'API sur le même site que lui (même nom d'hôte, port indifférent), sinon le navigateur n'envoie pas les cookies.
-- `jwt`, l'extension : JWT Lexik (1 h) et refresh token Gesdinet (30 jours, à usage unique), sans état. `JwtRequestMatcher` lui envoie `/login`, `/token/refresh` et toute requête avec `Authorization: Bearer`.
+- `jwt`, l'extension : JWT Lexik (1 h) et refresh token Gesdinet (30 jours, à usage unique), sans état. `JwtRequestMatcher` lui envoie `/login`, `/token/refresh` et toute requête avec `Authorization: Bearer`, sauf `/session/…`, qui reste au site.
 
 CI, relecture IA, publication, recette, livraison et configuration des serveurs : skill `ci-livraison` (workspace).
 
@@ -38,7 +38,7 @@ docker compose exec php composer test                             # tests PHPUni
 ## Organisation
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
 - `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`.
-- `src/Controller/SessionController.php` : réponse de `POST /session/login` (`user {id, login, roles}`). `POST /session/logout` y est déclarée en `POST` seulement ; sa méthode n'est jamais exécutée (elle lève une exception si le pare-feu ne l'intercepte pas) : `logout` du pare-feu intercepte la requête et qui répond 204 (`LogoutListener`) : un `GET` reçoit 405 et ne déconnecte pas.
+- `src/Controller/SessionController.php` : réponse de `POST /session/login` (`user {id, login, roles}`). `POST /session/logout` y est déclarée en `POST` seulement ; le `logout` du pare-feu `main` l'intercepte, et `LogoutListener` répond 204. Sa méthode n'est jamais exécutée (elle lève une exception si le pare-feu ne l'intercepte pas), et un `GET` reçoit 405 sans déconnecter.
 - `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, renvoi du lien de vérification). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
