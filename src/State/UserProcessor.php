@@ -68,7 +68,7 @@ final class UserProcessor implements ProcessorInterface
             $this->coupureSessions->couperToutes($data);
         } elseif ($roleChanged) {
             // L'extension garde sa session : son jeton relit les rôles à chaque requête
-            $this->coupureSessions->couperSessionCourante($data);
+            $this->coupureSessions->couperSite($data);
         }
 
         return $result;

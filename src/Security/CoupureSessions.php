@@ -29,6 +29,11 @@ final class CoupureSessions
     public function couperToutes(User $user): void
     {
         $this->refreshTokenManager->revokeAllForUser($user);
+        $this->couperSite($user);
+    }
+
+    public function couperSite(User $user): void
+    {
         $user->setRememberToken(bin2hex(random_bytes(32)));
         $this->entityManager->flush();
         $this->couperSessionCourante($user);

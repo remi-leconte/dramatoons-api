@@ -345,6 +345,19 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertSame(403, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
     }
 
+    #[TestDox('Un rôle retiré puis rendu ne fait pas de nouveau accepter un cookie « se souvenir de moi » émis avant')]
+    public function testRoleRetirePuisRendu(): void
+    {
+        $utilisateur = UserFactory::new()->moderateur()->avecMotDePasse('secret')->create();
+        $intact = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $admin = UserFactory::new()->administrateur()->create();
+
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_USER']])->getStatusCode());
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_MODO']])->getStatusCode());
+
+        $this->assertDeconnecte($intact);
+    }
+
     #[TestDox('Un administrateur qui se retire son rôle depuis le site est déconnecté du site, pas de l’extension')]
     public function testAdministrateurSeRetireSonRole(): void
     {
