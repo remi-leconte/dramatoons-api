@@ -31,6 +31,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Security\Core\User\EquatableInterface;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -123,7 +124,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
         )
     ]
 )]
-final class User implements UserInterface, PasswordAuthenticatedUserInterface
+final class User implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
 {
     /** Compte qui reçoit les webtoons des comptes supprimés (créé par app:create-deleted-user). */
     public const DELETED_USER_LOGIN = 'Utilisateur supprimé';
@@ -168,6 +169,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Groups(['user:read:owner'])]
     private ?\DateTimeInterface $updated = null;
 
+    /** Signe les cookies « se souvenir de moi » : le changer les annule tous. */
     #[ORM\Column(name: 'rememberToken', length: 64, nullable: true)]
     private ?string $rememberToken = null;
 
@@ -205,6 +207,52 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->updated = new \DateTimeImmutable();
     }
     
+    // Pas les suivis ni les webtoons en session, et le mot de passe en empreinte seulement, comme le recommande Symfony
+    public function __serialize(): array
+    {
+        return [
+            'id' => $this->id,
+            'login' => $this->login,
+            'password' => null === $this->password ? null : hash('crc32c', $this->password),
+            'roles' => $this->roles,
+            'rememberToken' => null === $this->rememberToken ? null : hash('crc32c', $this->rememberToken),
+        ];
+    }
+
+    public function __unserialize(array $data): void
+    {
+        $this->id = $data['id'];
+        $this->login = $data['login'];
+        $this->password = $data['password'];
+        $this->roles = $data['roles'];
+        $this->rememberToken = $data['rememberToken'] ?? null;
+    }
+
+    // Contrôles par défaut de Symfony (mot de passe, login, rôles), plus la désactivation et rememberToken
+    public function isEqualTo(UserInterface $user): bool
+    {
+        if (!$user instanceof self || !$user->isPublish()) {
+            return false;
+        }
+
+        $motDePasse = (string) $user->getPassword();
+        if ($this->password !== $motDePasse && $this->password !== hash('crc32c', $motDePasse)) {
+            return false;
+        }
+
+        $jeton = $user->getRememberToken();
+        if ($this->rememberToken !== $jeton && $this->rememberToken !== (null === $jeton ? null : hash('crc32c', $jeton))) {
+            return false;
+        }
+
+        $roles = $this->getRoles();
+        $rolesRelus = $user->getRoles();
+        sort($roles);
+        sort($rolesRelus);
+
+        return $this->login === $user->getUserIdentifier() && $roles === $rolesRelus;
+    }
+
     #[ORM\PreUpdate] // modification de la date de modification à chaque update
     public function setUpdatedValue(): void
     {

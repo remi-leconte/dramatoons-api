@@ -159,7 +159,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
     }
 
-    #[TestDox('Un changement de rôle par un administrateur ne coupe pas les sessions')]
+    #[TestDox('Un changement de rôle par un administrateur ne coupe pas les sessions de l’extension (celles du site, oui : SessionSiteTest)')]
     public function testChangementDeRole(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();

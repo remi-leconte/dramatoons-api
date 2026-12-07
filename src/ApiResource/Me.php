@@ -18,7 +18,7 @@ use Symfony\Component\Serializer\Attribute\Groups;
     openapi: new \ApiPlatform\OpenApi\Model\Operation(
         tags: ['User'],
         summary: 'Récupère les informations de l\'utilisateur connecté.',
-        description: 'Renvoie le profil de l\'utilisateur authentifié via le token JWT.'
+        description: 'Renvoie le profil de l\'utilisateur connecté (cookie de session du site ou JWT de l\'extension).'
     )
 )]
 final class Me
@@ -32,5 +32,8 @@ final class Me
         public readonly int $total,
         #[Groups(['user:read'])]
         public readonly string $username,
+        /** @var list<string> */
+        #[Groups(['user:read'])]
+        public readonly array $roles,
     ) {}
 }
