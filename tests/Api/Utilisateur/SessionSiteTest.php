@@ -7,6 +7,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use App\Tests\Factory\WebtoonFactory;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\BrowserKit\Cookie;
@@ -428,6 +429,29 @@ final class SessionSiteTest extends ApiTestCase
         $site = $this->navigateurConnecte($lecteur);
         $this->assertSame(204, $site->request('POST', '/session/logout')->getStatusCode());
         $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $jeton])->getStatusCode());
+    }
+
+    #[TestDox('Une modification envoyée par une page d’une autre origine, même un sous-domaine, est refusée avec les cookies ; l’extension n’est pas concernée')]
+    public function testOrigineNonAutorisee(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $webtoon = WebtoonFactory::new()->create(['creator' => $utilisateur]);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $recette = ['Origin' => 'https://recette.example'];
+
+        // Formulaire multipart : le navigateur l'envoie sans requête préalable, le CORS ne l'arrête pas
+        $reponse = $navigateur->request('POST', '/webtoons/'.$webtoon->getId().'/cover', ['headers' => $recette + ['Content-Type' => 'multipart/form-data']]);
+        $this->assertSame(403, $reponse->getStatusCode());
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test'], 'headers' => $recette + ['Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(403, $reponse->getStatusCode());
+        $this->assertSame(403, $this->navigateur()->request('POST', '/session/login', ['json' => ['login' => $utilisateur->getLogin(), 'password' => 'secret'], 'headers' => $recette])->getStatusCode());
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'site@dramatoons.test'], 'headers' => ['Origin' => 'http://localhost:5173', 'Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(200, $reponse->getStatusCode());
+
+        $jeton = $this->connexion($utilisateur->getLogin(), 'secret')->toArray()['token'];
+        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test'], 'headers' => $recette + ['Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(200, $reponse->getStatusCode());
     }
 
     /**

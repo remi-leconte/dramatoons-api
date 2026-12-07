@@ -228,10 +228,10 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
         $this->rememberToken = $data['rememberToken'] ?? null;
     }
 
-    // Contrôles par défaut de Symfony (mot de passe, login, rôles), plus la désactivation et rememberToken
+    // Contrôles par défaut de Symfony (mot de passe, login, rôles), plus rememberToken
     public function isEqualTo(UserInterface $user): bool
     {
-        if (!$user instanceof self || !$user->isPublish()) {
+        if (!$user instanceof self) {
             return false;
         }
 
