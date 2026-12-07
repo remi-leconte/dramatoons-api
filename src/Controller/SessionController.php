@@ -23,4 +23,10 @@ final class SessionController
             'roles' => $user->getRoles(),
         ]]);
     }
+
+    #[Route('/session/logout', name: 'session_logout', methods: ['POST'])]
+    public function logout(): never
+    {
+        throw new \LogicException('Intercepté par le logout du pare-feu main.');
+    }
 }

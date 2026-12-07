@@ -196,11 +196,15 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertDeconnecte($this->sansSession($navigateur));
     }
 
-    #[TestDox('La déconnexion efface les deux cookies : le navigateur n’est plus connecté, même rouvert')]
+    #[TestDox('La déconnexion (POST seulement) efface les deux cookies : le navigateur n’est plus connecté, même rouvert')]
     public function testDeconnexion(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $navigateur = $this->navigateurConnecte($utilisateur);
+
+        // Une simple adresse chargée par une autre page (GET) ne déconnecte pas
+        $this->assertSame(405, $navigateur->request('GET', '/session/logout')->getStatusCode());
+        $this->assertConnecte($navigateur);
 
         $this->assertSame(204, $navigateur->request('POST', '/session/logout')->getStatusCode());
 
@@ -437,20 +441,21 @@ final class SessionSiteTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $webtoon = WebtoonFactory::new()->create(['creator' => $utilisateur]);
         $navigateur = $this->navigateurConnecte($utilisateur);
-        $recette = ['Origin' => 'https://recette.example'];
+        // Sous-domaine du même site que l'API de test (localhost), absent de CORS_ALLOW_ORIGIN : SameSite ne l'arrête pas
+        $sousDomaine = ['Origin' => 'http://recette.localhost'];
 
         // Formulaire multipart : le navigateur l'envoie sans requête préalable, le CORS ne l'arrête pas
-        $reponse = $navigateur->request('POST', '/webtoons/'.$webtoon->getId().'/cover', ['headers' => $recette + ['Content-Type' => 'multipart/form-data']]);
+        $reponse = $navigateur->request('POST', '/webtoons/'.$webtoon->getId().'/cover', ['headers' => $sousDomaine + ['Content-Type' => 'multipart/form-data']]);
         $this->assertSame(403, $reponse->getStatusCode());
-        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test'], 'headers' => $recette + ['Content-Type' => 'application/merge-patch+json']]);
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(403, $reponse->getStatusCode());
-        $this->assertSame(403, $this->navigateur()->request('POST', '/session/login', ['json' => ['login' => $utilisateur->getLogin(), 'password' => 'secret'], 'headers' => $recette])->getStatusCode());
+        $this->assertSame(403, $this->navigateur()->request('POST', '/session/login', ['json' => ['login' => $utilisateur->getLogin(), 'password' => 'secret'], 'headers' => $sousDomaine])->getStatusCode());
 
         $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'site@dramatoons.test'], 'headers' => ['Origin' => 'http://localhost:5173', 'Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(200, $reponse->getStatusCode());
 
         $jeton = $this->connexion($utilisateur->getLogin(), 'secret')->toArray()['token'];
-        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test'], 'headers' => $recette + ['Content-Type' => 'application/merge-patch+json']]);
+        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(200, $reponse->getStatusCode());
     }
 

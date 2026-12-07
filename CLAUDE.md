@@ -38,7 +38,7 @@ docker compose exec php composer test                             # tests PHPUni
 ## Organisation
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
 - `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`.
-- `src/Controller/SessionController.php` : réponse de `POST /session/login` (`user {id, login, roles}`). `/session/logout` est la route créée par Symfony pour `logout`, qui répond 204 (`LogoutListener`).
+- `src/Controller/SessionController.php` : réponse de `POST /session/login` (`user {id, login, roles}`). `POST /session/logout` y est déclarée en `POST` seulement (méthode vide), interceptée par `logout` du pare-feu, qui répond 204 (`LogoutListener`) : un `GET` reçoit 405 et ne déconnecte pas.
 - `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, renvoi du lien de vérification). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
