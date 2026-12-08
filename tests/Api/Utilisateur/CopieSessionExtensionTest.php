@@ -59,35 +59,19 @@ final class CopieSessionExtensionTest extends ApiTestCase
         $this->assertStringNotContainsString('127.0.0.1', $traces[0]->message);
     }
 
-    #[TestDox('Un jeton déjà utilisé par l’extension et présenté de nouveau est refusé, coupe la session et laisse une trace (login, nombre de jetons coupés) : le jeton suivant de l’extension est refusé à son tour')]
-    public function testReutilisationApresLExtension(): void
+    #[TestDox('Un jeton déjà utilisé et présenté de nouveau est refusé, coupe la session et laisse une trace (login, nombre de jetons coupés) ; le jeton issu du premier renouvellement est refusé à son tour. L’API ne sait pas qui a renouvelé le premier : l’extension (puis une copie présentée) ou une copie (puis l’extension) sont coupées de la même façon')]
+    public function testReutilisation(): void
     {
         $initial = $this->connexionExtension()['refresh_token'];
-        [$code, $extension] = $this->renouveler($initial);
+        [$code, $premier] = $this->renouveler($initial);
         $this->assertSame(200, $code);
-
         $this->assertSame([], $this->journal());
 
         [$code] = $this->renouveler($initial);
         $this->assertSame(401, $code);
         $this->assertCopieNotee(1);
 
-        [$code] = $this->renouveler($extension['refresh_token']);
-        $this->assertSame(401, $code);
-    }
-
-    #[TestDox('Une copie utilisée avant l’extension : l’extension est refusée à son renouvellement, et la session de la copie est coupée ; une trace est laissée')]
-    public function testCopieUtiliseeAvantLExtension(): void
-    {
-        $initial = $this->connexionExtension()['refresh_token'];
-        [$code, $copie] = $this->renouveler($initial);
-        $this->assertSame(200, $code);
-
-        [$code] = $this->renouveler($initial);
-        $this->assertSame(401, $code);
-        $this->assertCopieNotee(1);
-
-        [$code] = $this->renouveler($copie['refresh_token']);
+        [$code] = $this->renouveler($premier['refresh_token']);
         $this->assertSame(401, $code);
     }
 
