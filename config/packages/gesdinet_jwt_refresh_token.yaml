@@ -4,6 +4,8 @@ gesdinet_jwt_refresh_token:
     ttl_update: true
     ttl: 1296000 # 15 jours
     max_session_lifetime: 5184000 # 60 jours
+    # Jetons consommés dans cache.app (Redis, qui peut évincer) : une entrée perdue fait seulement manquer une
+    # détection, alors qu'une marque de coupure perdue (block_jwts_on_revocation) rendrait valables les JWT d'un intrus
     reuse_detection:
         enabled: true
     block_jwts_on_revocation:
