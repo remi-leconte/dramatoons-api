@@ -1,0 +1,57 @@
+monolog:
+    channels: # To see all channels, run bin/console debug:autowiring logger
+        - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
+        - securite
+
+when@dev:
+    monolog:
+        handlers:
+            main:
+                type: stream
+                path: "%kernel.logs_dir%/%kernel.environment%.log"
+                level: debug
+                channels: ["!event"]
+            console:
+                type: console
+                process_psr_3_messages: false
+                channels: ["!event", "!doctrine", "!console"]
+
+when@test:
+    monolog:
+        handlers:
+            # Les réponses 4xx attendues par les tests ne doivent pas encombrer leur sortie ; les erreurs 500 restent affichées
+            main:
+                type: stream
+                path: php://stderr
+                level: critical
+            securite:
+                type: test
+                level: warning
+                channels: [securite]
+
+when@prod:
+    monolog:
+        handlers:
+            main:
+                type: fingers_crossed
+                action_level: error
+                handler: nested
+                excluded_http_codes: [404, 405]
+                channels: ["!deprecation", "!securite"]
+                buffer_size: 50 # How many messages should be saved? Prevent memory leaks
+            nested:
+                type: stream
+                path: php://stderr
+                level: debug
+                formatter: monolog.formatter.json
+            console:
+                type: console
+                process_psr_3_messages: false
+                channels: ["!event", "!doctrine"]
+            # Un avertissement seul ne déclencherait pas main, qui n'écrit qu'à la première erreur
+            securite:
+                type: stream
+                path: php://stderr
+                level: warning
+                channels: [securite]
+                formatter: monolog.formatter.json
