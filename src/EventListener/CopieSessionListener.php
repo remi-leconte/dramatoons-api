@@ -15,9 +15,11 @@ final class CopieSessionListener
 
     public function __invoke(RefreshTokenReuseDetectedEvent $event): void
     {
-        $this->logger->warning('Jeton de renouvellement de l’extension présenté de nouveau : session coupée', [
+        // Avec single_use, une session n'a qu'un refresh token valable : le nombre de jetons coupés est celui des
+        // sessions coupées, 0 si celle-ci l'était déjà (clé copiée présentée une seconde fois)
+        $this->logger->warning('Jeton de renouvellement de l’extension présenté de nouveau', [
             'login' => $event->getSpentToken()->username,
-            'jetons_coupes' => $event->getRevokedTokens(),
+            'sessions_coupees' => $event->getRevokedTokens(),
         ]);
     }
 }

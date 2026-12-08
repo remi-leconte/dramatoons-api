@@ -48,18 +48,18 @@ final class CopieSessionExtensionTest extends ApiTestCase
         return $journal->getRecords();
     }
 
-    private function assertCopieNotee(int $jetonsCoupes): void
+    private function assertCopieNotee(int $sessionsCoupees): void
     {
         $traces = $this->journal();
         $this->assertCount(1, $traces);
         $this->assertSame(Level::Warning, $traces[0]->level);
-        $this->assertSame(['login' => 'lecteur', 'jetons_coupes' => $jetonsCoupes], $traces[0]->context);
+        $this->assertSame(['login' => 'lecteur', 'sessions_coupees' => $sessionsCoupees], $traces[0]->context);
         // Rien d'autre dans la ligne écrite au journal, adresse IP comprise
         $this->assertSame([], $traces[0]->extra);
         $this->assertStringNotContainsString('127.0.0.1', $traces[0]->message);
     }
 
-    #[TestDox('Un jeton déjà utilisé et présenté de nouveau est refusé, coupe la session et laisse une trace (login, nombre de jetons coupés) ; le jeton issu du premier renouvellement est refusé à son tour. L’API ne sait pas qui a renouvelé le premier : l’extension (puis une copie présentée) ou une copie (puis l’extension) sont coupées de la même façon')]
+    #[TestDox('Un jeton déjà utilisé et présenté de nouveau est refusé, coupe la session et laisse une trace (login, nombre de sessions coupées) ; le jeton issu du premier renouvellement est refusé à son tour. L’API ne sait pas qui a renouvelé le premier : l’extension (puis une copie présentée) ou une copie (puis l’extension) sont coupées de la même façon')]
     public function testReutilisation(): void
     {
         $initial = $this->connexionExtension()['refresh_token'];
