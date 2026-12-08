@@ -27,6 +27,11 @@ final class CompteTest extends ApiTestCase
         return static::getContainer()->get(UserRepository::class)->findOneBy(['login' => $login]);
     }
 
+    private function jeton(string $jeton): RefreshToken
+    {
+        return static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)->findOneBy(['refreshToken' => $jeton]);
+    }
+
     #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, email non vérifié')]
     public function testInscription(): void
     {
@@ -185,28 +190,66 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Extension : la session dure 1 h ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 30 jours à partir de ce renouvellement')]
+    #[TestDox('Extension : le jeton dure 15 min ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 15 jours à partir de ce renouvellement')]
     public function testDureeDeSession(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
         $connexion = $this->connexion('lecteur', 'secret')->toArray();
 
         $jeton = json_decode(base64_decode(strtr(explode('.', $connexion['token'])[1], '-_', '+/')), true);
-        $this->assertSame(3600, $jeton['exp'] - $jeton['iat']);
+        $this->assertSame(900, $jeton['exp'] - $jeton['iat']);
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+15 days'))->getTimestamp(), $this->jeton($connexion['refresh_token'])->getValid()->getTimestamp(), 60);
 
-        // Jeton vieilli de 25 jours : le renouvellement doit repartir pour 30 jours, pas garder l'échéance de la connexion
-        $jetons = static::getContainer()->get('doctrine')->getRepository(RefreshToken::class);
-        $jetons->findOneBy(['refreshToken' => $connexion['refresh_token']])->setValid(new \DateTime('+5 days'));
+        // Jeton vieilli de 10 jours : le renouvellement doit repartir pour 15 jours, pas garder l'échéance de la connexion
+        $this->jeton($connexion['refresh_token'])->setValid(new \DateTime('+5 days'));
         static::getContainer()->get('doctrine')->getManager()->flush();
 
         $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $connexion['refresh_token']]])->toArray();
         $this->assertResponseIsSuccessful();
         $this->assertArrayHasKey('token', $renouvellement);
         $this->assertNotSame($connexion['refresh_token'], $renouvellement['refresh_token']);
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+15 days'))->getTimestamp(), $this->jeton($renouvellement['refresh_token'])->getValid()->getTimestamp(), 60);
+    }
 
-        $validite = static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)
-            ->findOneBy(['refreshToken' => $renouvellement['refresh_token']])->getValid();
-        $this->assertEqualsWithDelta((new \DateTimeImmutable('+30 days'))->getTimestamp(), $validite->getTimestamp(), 60);
+    #[TestDox('Extension : un jeton de renouvellement inutilisé depuis plus de 15 jours est refusé : 401')]
+    public function testSessionInutiliseeDepuisQuinzeJours(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->jeton($jeton)->setValid(new \DateTime('-1 minute'));
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+
+        $this->assertResponseStatusCodeSame(401);
+    }
+
+    #[TestDox('Extension : la session finit 60 jours après la connexion, même renouvelée chaque jour ; l’échéance ne recule pas au renouvellement, une nouvelle connexion repart pour 60 jours')]
+    public function testDureeMaximaleDeSession(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+60 days'))->getTimestamp(), $this->jeton($jeton)->getFamilyValid()->getTimestamp(), 60);
+
+        // Connexion faite il y a 58 jours : le renouvellement ne donne que les 2 jours qui restent
+        $echeance = new \DateTime('+2 days');
+        $this->jeton($jeton)->setFamilyValid($echeance);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]])->toArray();
+        $this->assertResponseIsSuccessful();
+        $nouveau = $this->jeton($renouvellement['refresh_token']);
+        $this->assertSame($echeance->getTimestamp(), $nouveau->getFamilyValid()->getTimestamp());
+        $this->assertSame($echeance->getTimestamp(), $nouveau->getValid()->getTimestamp());
+
+        // Les 60 jours passés, la session est refusée, même avec un jeton utilisé la veille
+        $nouveau->setFamilyValid(new \DateTime('-1 minute'))->setValid(new \DateTime('-1 minute'));
+        static::getContainer()->get('doctrine')->getManager()->flush();
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
+        $this->assertResponseStatusCodeSame(401);
+
+        $reconnexion = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+60 days'))->getTimestamp(), $this->jeton($reconnexion)->getFamilyValid()->getTimestamp(), 60);
     }
 
     #[TestDox('Un jeton de renouvellement ne sert qu’une fois : 401 à la seconde utilisation')]
