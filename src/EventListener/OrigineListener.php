@@ -26,7 +26,7 @@ final class OrigineListener
     public function __invoke(RequestEvent $event): void
     {
         $request = $event->getRequest();
-        if (!$event->isMainRequest() || $request->isMethodSafe() || 'main' !== $this->security->getFirewallConfig($request)?->getName()) {
+        if (!$event->isMainRequest() || $request->isMethodSafe() || 'main' !== $this->security->getFirewallConfig($request)?->getContext()) {
             return;
         }
 

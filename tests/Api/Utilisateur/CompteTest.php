@@ -138,16 +138,17 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(422);
     }
 
-    #[TestDox('On se connecte avec son login et son mot de passe ; la date de dernière connexion est enregistrée')]
+    #[TestDox('On se connecte avec son login et son mot de passe : jetons et compte renvoyés ; la date de dernière connexion est enregistrée')]
     public function testConnexionParLogin(): void
     {
-        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'lastLogin' => null]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'lastLogin' => null]);
 
         $reponse = $this->connexion('lecteur', 'secret');
 
         $this->assertResponseIsSuccessful();
         $this->assertArrayHasKey('token', $reponse->toArray());
         $this->assertArrayHasKey('refresh_token', $reponse->toArray());
+        $this->assertSame(['id' => $utilisateur->getId(), 'login' => 'lecteur', 'roles' => ['ROLE_USER']], $reponse->toArray()['user']);
         $this->assertNotNull($this->utilisateur('lecteur')->getLastLogin());
     }
 
