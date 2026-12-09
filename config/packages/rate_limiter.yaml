@@ -16,7 +16,8 @@ framework:
 
     cache:
         pools:
-            # Pool à part, que les tests vident avant chacun d'eux
+            # Pool à part, que les tests vident avant chacun d'eux. Limite acceptée (workspace#7) : sous pression
+            # mémoire, Redis peut évincer un compteur (allkeys-lru en prod), qui redonne quelques essais avant la fin de la minute
             cache.limiteur_connexion:
                 adapter: cache.adapter.redis
 
