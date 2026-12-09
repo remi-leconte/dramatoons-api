@@ -9,7 +9,7 @@ final class JwtRequestMatcher implements RequestMatcherInterface
 {
     public function matches(Request $request): bool
     {
-        if (\in_array($request->getPathInfo(), ['/token/refresh'], true)) {
+        if ('/token/refresh' === $request->getPathInfo()) {
             return true;
         }
 
