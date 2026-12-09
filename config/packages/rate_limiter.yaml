@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema.json
+# Tentatives de connexion par mot de passe (login_throttling de security.yaml), avec les réglages par défaut de Symfony.
+# Un seul limiteur pour le site et l'extension : chaque pare-feu aurait sinon le sien, et un robot ses essais sur chaque porte.
+framework:
+    rate_limiter:
+        connexion_ip:
+            policy: fixed_window
+            limit: 25
+            interval: '1 minute'
+            cache_pool: cache.limiteur_connexion
+        connexion_login_ip:
+            policy: fixed_window
+            limit: 5
+            interval: '1 minute'
+            cache_pool: cache.limiteur_connexion
+
+    cache:
+        pools:
+            # Pool à part, que les tests vident avant chacun d'eux. Limite acceptée (workspace#7) : sous pression
+            # mémoire, Redis peut évincer un compteur (allkeys-lru en prod), qui redonne quelques essais avant la fin de la minute
+            cache.limiteur_connexion:
+                adapter: cache.adapter.redis
+
+services:
+    app.limiteur_connexion:
+        class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter
+        arguments:
+            $globalFactory: '@limiter.connexion_ip'
+            $localFactory: '@limiter.connexion_login_ip'
+            $secret: '%kernel.secret%'

@@ -14,6 +14,8 @@ services:
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}
       MAILER_DSN: ${MAILER_DSN:?}
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?}
+      # Verrou des limiteurs (tentatives de connexion) : un fichier suffit, un seul conteneur php reçoit les connexions
+      LOCK_DSN: flock
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
       DELETED_USER_PASSWORD: ${DELETED_USER_PASSWORD:-}

@@ -16,6 +16,14 @@ abstract class ApiTestCase extends BaseApiTestCase
 
     protected static ?bool $alwaysBootKernel = true;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Les tentatives de connexion sont comptées par IP dans Redis, qui survit d'un test à l'autre : toutes les
+        // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
+        static::getContainer()->get('cache.limiteur_connexion')->clear();
+    }
+
     protected function client(?User $utilisateur = null): Client
     {
         $options = ['headers' => ['Accept' => 'application/ld+json']];
