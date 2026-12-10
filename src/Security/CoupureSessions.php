@@ -28,8 +28,14 @@ final class CoupureSessions
 
     public function couperToutes(User $user): void
     {
-        $this->refreshTokenManager->revokeAllForUser($user);
+        $this->couperExtension($user);
         $this->couperSite($user);
+    }
+
+    // Les sessions de l'extension sont enregistrées sous le login (getUserIdentifier()), pas sous l'id du compte
+    public function couperExtension(User $user): void
+    {
+        $this->refreshTokenManager->revokeAllForUser($user);
     }
 
     public function couperSite(User $user): void

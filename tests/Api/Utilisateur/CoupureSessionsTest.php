@@ -8,7 +8,7 @@ use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
 
-#[TestDox('Coupure des sessions : mot de passe changé ou réinitialisé, compte désactivé')]
+#[TestDox('Coupure des sessions de l’extension : mot de passe changé ou réinitialisé, compte désactivé, login changé, compte supprimé')]
 final class CoupureSessionsTest extends ApiTestCase
 {
     /**
@@ -169,5 +169,107 @@ final class CoupureSessionsTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
 
         $this->assertSessionActive($session);
+    }
+
+    #[TestDox('Après un changement de login par le lecteur, un nouveau compte qui reprend l’ancien login n’hérite pas des sessions ; le nouveau login se connecte')]
+    public function testLoginReprisApresChangement(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premiere = $this->session($utilisateur);
+        $seconde = $this->session($utilisateur);
+
+        $this->patchAvecSession($premiere['token'], $utilisateur, ['login' => 'nouveau-login']);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $this->assertSessionCoupee($premiere);
+        $this->assertSessionCoupee($seconde);
+        $session = $this->connexion('nouveau-login', 'secret')->toArray();
+        $this->assertSessionActive(['token' => $session['token'], 'refresh_token' => $session['refresh_token']]);
+    }
+
+    #[TestDox('Après un changement de login par un administrateur, un nouveau compte qui reprend l’ancien login n’hérite pas des sessions')]
+    public function testLoginReprisApresChangementParUnAdministrateur(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $session = $this->session($utilisateur);
+
+        $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->assertResponseIsSuccessful();
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $this->assertSessionCoupee($session);
+    }
+
+    #[TestDox('Un login changé puis remis à son ancienne valeur ne rend pas les sessions d’avant le premier changement')]
+    public function testRetourALAncienLogin(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $session = $this->session($utilisateur);
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->assertResponseIsSuccessful();
+        $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => $ancien]);
+        $this->assertResponseIsSuccessful();
+
+        $this->assertSessionCoupee($session);
+    }
+
+    #[TestDox('Après la suppression d’un compte, un nouveau compte qui reprend son login n’hérite pas de ses sessions')]
+    public function testLoginReprisApresSuppression(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premiere = $this->session($utilisateur);
+        $seconde = $this->session($utilisateur);
+
+        $this->client()->request('DELETE', '/users/'.$utilisateur->getId(), ['auth_bearer' => $premiere['token']]);
+        $this->assertResponseStatusCodeSame(204);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $this->assertSessionCoupee($premiere);
+        $this->assertSessionCoupee($seconde);
+    }
+
+    #[TestDox('Après la suppression d’un compte par un administrateur, un nouveau compte qui reprend son login n’hérite pas de ses sessions')]
+    public function testLoginReprisApresSuppressionParUnAdministrateur(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $session = $this->session($utilisateur);
+
+        $this->client(UserFactory::new()->administrateur()->create())->request('DELETE', '/users/'.$utilisateur->getId());
+        $this->assertResponseStatusCodeSame(204);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $this->assertSessionCoupee($session);
+    }
+
+    #[TestDox('Le nouveau compte qui reprend un login libéré, par un changement ou une suppression, se connecte et garde sa session')]
+    public function testNouveauCompteAuLoginRepris(): void
+    {
+        foreach (['changement', 'suppression'] as $cas) {
+            $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+            $ancien = $utilisateur->getLogin();
+            $session = $this->session($utilisateur);
+            if ('changement' === $cas) {
+                $this->patchAvecSession($session['token'], $utilisateur, ['login' => 'nouveau-login-'.$utilisateur->getId()]);
+            } else {
+                $this->client()->request('DELETE', '/users/'.$utilisateur->getId(), ['auth_bearer' => $session['token']]);
+                $this->assertResponseStatusCodeSame(204);
+            }
+            $nouveau = UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+            // La coupure est posée sous ce login, et n'est précise qu'à la seconde
+            sleep(1);
+            $reponse = $this->connexion($ancien, 'secret')->toArray();
+
+            $this->assertSessionActive(['token' => $reponse['token'], 'refresh_token' => $reponse['refresh_token']]);
+            $this->client()->request('GET', '/me', ['auth_bearer' => $reponse['token']]);
+            $this->assertJsonContains(['id' => $nouveau->getId()], message: $cas);
+        }
     }
 }
