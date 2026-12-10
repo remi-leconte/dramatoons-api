@@ -51,6 +51,13 @@ final class UserDeleteProcessor implements ProcessorInterface
             $this->coupureSessions->couperSessionCourante($data);
         }
 
-        return $this->removeProcessor->process($data, $operation, $uriVariables, $context);
+        $result = $this->removeProcessor->process($data, $operation, $uriVariables, $context);
+
+        // Après la suppression, pour qu'un échec ne coupe rien ; l'objet garde son login, sous lequel ces sessions sont enregistrées
+        if ($data instanceof User) {
+            $this->coupureSessions->couperExtension($data);
+        }
+
+        return $result;
     }
 }

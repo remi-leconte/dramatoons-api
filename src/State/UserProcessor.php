@@ -64,10 +64,15 @@ final class UserProcessor implements ProcessorInterface
             $this->resetPasswordRequestRepository->removeRequests($data);
         }
 
-        if ($passwordChanged || $deactivated || $loginChanged) {
+        // Sous l'ancien login : un compte qui le reprendrait hériterait sinon de ces sessions
+        if ($loginChanged) {
+            $this->coupureSessions->couperExtension($previousData);
+        }
+
+        if ($passwordChanged || $deactivated) {
             $this->coupureSessions->couperToutes($data);
-        } elseif ($roleChanged) {
-            // L'extension garde sa session : son jeton relit les rôles à chaque requête
+        } elseif ($loginChanged || $roleChanged) {
+            // Pour un rôle, l'extension garde sa session : son jeton relit les rôles à chaque requête
             $this->coupureSessions->couperSite($data);
         }
 

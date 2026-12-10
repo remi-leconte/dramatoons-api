@@ -274,6 +274,92 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertDeconnecte($intact);
     }
 
+    #[TestDox('Après un changement de login, un nouveau compte qui reprend l’ancien login n’hérite pas des sessions du site ; le nouveau login se connecte')]
+    public function testLoginReprisApresChangement(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($second);
+
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$premier, $second, $rouvert] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, 'nouveau-login', 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, 'nouveau-login');
+    }
+
+    #[TestDox('Après un changement de login par un administrateur, les sessions du site sont coupées, et un nouveau compte qui reprend l’ancien login n’en hérite pas')]
+    public function testLoginReprisApresChangementParUnAdministrateur(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($second);
+
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login'])->getStatusCode());
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$premier, $second, $rouvert] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, 'nouveau-login', 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, 'nouveau-login');
+    }
+
+    #[TestDox('Un login changé par un administrateur puis remis à son ancienne valeur ne rend pas les sessions du site d’avant le premier changement')]
+    public function testRetourALAncienLogin(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        $this->assertSame(200, $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login'])->getStatusCode());
+        $this->assertSame(200, $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => $ancien])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Le nouveau compte qui reprend un login libéré se connecte au site')]
+    public function testNouveauCompteAuLoginRepris(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login']);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, $ancien, 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, $ancien);
+    }
+
+    #[TestDox('Après la suppression d’un compte, un nouveau compte qui reprend son login n’hérite pas de ses sessions du site')]
+    public function testLoginReprisApresSuppression(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $autre = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($autre);
+
+        $this->assertSame(204, $navigateur->request('DELETE', '/users/'.$utilisateur->getId())->getStatusCode());
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$navigateur, $autre, $rouvert] as $client) {
+            $this->assertDeconnecte($client);
+        }
+    }
+
     #[TestDox('Un compte désactivé par un administrateur est refusé dès sa requête suivante sur le site, même rouvert')]
     public function testDesactivation(): void
     {
