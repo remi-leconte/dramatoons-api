@@ -21,7 +21,7 @@ L'API sert le [site web](https://github.com/remi-leconte/dramatoons-front) et le
 
 ## Technologies et architecture
 
-PHP 8.4, Symfony 8.1, API Platform 4 (JSON-LD et JSON), Doctrine ORM 3, MariaDB, Redis, le tout dans Docker.
+PHP 8.4, Symfony 8.2, API Platform 5 (JSON-LD et JSON), Doctrine ORM 3, MariaDB, Redis, le tout dans Docker.
 
 - **Ressources** : les entités déclarent leurs opérations et leurs droits avec API Platform ; un voter Symfony centralise les droits sur un webtoon (voir, modifier).
 - **Authentification** : sans état, par JWT d'une heure, renouvelé par un jeton de rafraîchissement à usage unique.
@@ -54,19 +54,19 @@ L'API répond alors sur http://localhost:8081, et sa documentation OpenAPI sur h
 ## Qualité
 
 - **Tests des règles métier** : PHPUnit, par de vraies requêtes HTTP sur l'API. Chaque règle de droits, de visibilité, de publication et de suivi a ses tests, décrits en français, avec des données créées pour chaque test.
-- **Vérifications** : validation de Composer, audit de sécurité des dépendances, cohérence du mapping Doctrine, analyse statique PHPStan.
-- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier ; la moindre remarque la bloque.
+- **Vérifications** : validation de Composer, cohérence du mapping Doctrine, analyse statique PHPStan.
+- **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier : toute remarque bloquante la bloque, et les remarques mineures pendant 2 tours seulement.
 
 ```sh
 docker compose exec php composer ci     # vérifications
 docker compose exec php composer test   # tests
 ```
 
-Les tests ont besoin d'un compte MariaDB qui peut créer la base de test : voir la section « Tests » du [`CLAUDE.md`](CLAUDE.md).
+Les tests ont besoin d'un compte MariaDB qui peut créer la base de test : voir la section « Configuration (dev) » du [`CLAUDE.md`](CLAUDE.md).
 
 ## Livraison
 
-Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans les sections « Publication et déploiement » et « Livraison » du [`CLAUDE.md`](CLAUDE.md).
+Chaque fusion dans une branche de release publie l'image Docker et met à jour la recette. À la fusion de la release dans `main`, l'image recettée est livrée telle quelle, sans reconstruction : elle reçoit son numéro de version, et la mise en production attend l'approbation du développeur. Le détail est dans le [skill `ci-livraison`](https://github.com/remi-leconte/dramatoons-workspace/blob/main/.claude/skills/ci-livraison/SKILL.md) du dépôt `dramatoons-workspace`.
 
 ## Projet Dramatoons
 

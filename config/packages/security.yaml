@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema.json
 security:
     # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
     password_hashers:
@@ -13,22 +14,69 @@ security:
     firewalls:
         dev:
             # Ensure dev tools and static assets are always allowed
-            pattern: ^/(_profiler|_wdt|assets|build)/
+            pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
 
-        main:
+        # Connexion de l'extension, à part : login_throttling compterait sinon chaque requête de l'extension (JWT) et
+        # chaque renouvellement, et un blocage du login la déconnecterait
+        login:
+            pattern: ^/login$
             stateless: true
-            entry_point: jwt
-            jwt: ~
-            refresh_jwt:
-                check_path: /token/refresh
             json_login:
                 check_path: /login
                 username_path: login
                 password_path: password
                 success_handler: lexik_jwt_authentication.handler.authentication_success
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
-            user_checker: App\Security\UserChecker 
+            login_throttling:
+                limiter: app.limiteur_connexion
+            user_checker: App\Security\UserChecker
+
+        # Extension
+        jwt:
+            request_matcher: App\Security\JwtRequestMatcher
+            stateless: true
+            entry_point: jwt
+            jwt: ~
+            refresh_jwt:
+                check_path: /token/refresh
+            user_checker: App\Security\UserChecker
+
+        # Connexion du site, à part : dans main, login_throttling compterait aussi la reconnexion par « se souvenir
+        # de moi », et un blocage du login effacerait le cookie. Même contexte que main, qui reprend la session ouverte ici.
+        session_login:
+            pattern: ^/session/login$
+            context: main
+            json_login:
+                check_path: /session/login
+                username_path: login
+                password_path: password
+                # Même réponse d'erreur que /login, dont le front affiche le message
+                failure_handler: lexik_jwt_authentication.handler.authentication_failure
+            login_throttling:
+                limiter: app.limiteur_connexion
+            # Pose le cookie à la connexion ; main le lit : les deux réglages doivent rester identiques
+            remember_me: &remember_me
+                secret: '%kernel.secret%'
+                lifetime: 1296000 # 15 jours
+                always_remember_me: true
+                # Annule les cookies déjà émis après un nouveau mot de passe, un changement de rôle ou une coupure
+                # (CoupureSessions change rememberToken), même sur un navigateur qui n'a plus de session
+                signature_properties: ['password', 'role', 'rememberToken']
+                samesite: strict
+            user_checker: App\Security\UserChecker
+
+        # Site
+        main:
+            lazy: true
+            context: main
+            remember_me: *remember_me
+            logout:
+                # Nom de la route, déclarée en POST seulement : un GET depuis une autre page ne déconnecte pas
+                path: session_logout
+            user_checker: App\Security\UserChecker
+            # Refuse dès la requête suivante une session dont le compte a été désactivé
+            user_checker_on_refresh: true
 
     # Note: Only the *first* matching rule is applied
     access_control:
@@ -38,6 +86,17 @@ security:
     role_hierarchy:
         ROLE_MODO:  ROLE_USER
         ROLE_ADMIN: ROLE_MODO
+
+when@prod:
+    security:
+        firewalls:
+            session_login:
+                remember_me:
+                    # Le HTTPS s'arrête au proxy du serveur : PHP ne voit que du HTTP et « auto » ne mettrait pas Secure
+                    secure: true
+            main:
+                remember_me:
+                    secure: true
 
 when@test:
     security:

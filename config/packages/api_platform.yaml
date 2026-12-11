@@ -5,8 +5,9 @@ api_platform:
         jsonld: ['application/ld+json']
         json: ['application/json']
     defaults:
-        stateless: true
+        # Sinon API Platform refuse la session du site
+        stateless: false
         cache_headers:
-            vary: ['Content-Type', 'Authorization', 'Origin']
+            vary: ['Content-Type', 'Authorization', 'Cookie', 'Origin']
         pagination_enabled: true
         pagination_items_per_page: 100

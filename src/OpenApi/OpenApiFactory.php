@@ -15,6 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 #[AsDecorator(decorates: 'api_platform.openapi.factory', priority: -10)]
 final class OpenApiFactory implements OpenApiFactoryInterface
 {
+    private const TROP_DE_TENTATIVES = 'Trop de tentatives de connexion (login_throttling) : {code, message}, en-tête Retry-After';
+
     public function __construct(
         private OpenApiFactoryInterface $inner
     ) {}
@@ -36,7 +38,8 @@ final class OpenApiFactory implements OpenApiFactoryInterface
             $loginPost = $loginPathItem->getPost();
 
             if ($loginPost !== null) {
-                $newLoginPost = $loginPost->withTags(['Security']); // Modification du tag
+                $newLoginPost = $loginPost->withTags(['Security']) // Modification du tag
+                    ->withResponse('429', new Response(self::TROP_DE_TENTATIVES));
                 $paths->addPath($loginPath, $loginPathItem->withPost($newLoginPost));
             }
         }
@@ -71,6 +74,47 @@ final class OpenApiFactory implements OpenApiFactoryInterface
             ),
         );
         $paths->addPath('/token/refresh', $refreshPathItem);
+
+        // Connexion du site (pare-feu session_login) et sa déconnexion (main), qu'API Platform ne documente pas
+        $paths->addPath('/session/login', new PathItem(
+            post: new Operation(
+                operationId: 'postSessionLogin',
+                tags: ['Security'],
+                summary: 'Connecter le site (cookies de session et « se souvenir de moi », httpOnly)',
+                requestBody: new RequestBody(
+                    content: new ArrayObject([
+                        'application/json' => [
+                            'schema' => [
+                                'type' => 'object',
+                                'properties' => [
+                                    'login' => ['type' => 'string'],
+                                    'password' => ['type' => 'string'],
+                                ],
+                                'required' => ['login', 'password'],
+                            ],
+                        ],
+                    ]),
+                    required: true
+                ),
+                responses: [
+                    '200' => new Response('Connecté : user {id, login, roles}, sans jeton'),
+                    '401' => new Response('Identifiants invalides ou compte désactivé : {code, message}'),
+                    '429' => new Response(self::TROP_DE_TENTATIVES),
+                ],
+                security: [],
+            ),
+        ));
+        $paths->addPath('/session/logout', new PathItem(
+            post: new Operation(
+                operationId: 'postSessionLogout',
+                tags: ['Security'],
+                summary: 'Déconnecter le site, par son cookie de session (pas par un jeton) : session détruite, cookies effacés',
+                responses: [
+                    '204' => new Response('Déconnecté'),
+                ],
+                security: [],
+            ),
+        ));
 
         return $openApi;
     }

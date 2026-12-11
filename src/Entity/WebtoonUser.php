@@ -8,20 +8,17 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Metadata\ApiFilter;
-use App\State\WebtoonUserProcessor;
+use ApiPlatform\Metadata\QueryParameter;
+use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
+use App\State\WebtoonUserCreateProvider;
 use App\Repository\WebtoonUserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
-#[ApiFilter(SearchFilter::class, properties: [
-    'reader' => 'exact',
-    'webtoon' => 'exact'
-])]
 #[ORM\Entity(repositoryClass: WebtoonUserRepository::class)]
+#[ORM\HasLifecycleCallbacks]
 #[UniqueEntity(
     fields: ['reader', 'webtoon'],
     message: 'Vous suivez déjà ce webtoon.',
@@ -33,7 +30,13 @@ use Symfony\Component\Validator\Constraints as Assert;
 )]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_MODO')"),
+        new GetCollection(
+            security: "is_granted('ROLE_MODO')",
+            parameters: [
+                'reader' => new QueryParameter(filter: new IriFilter()),
+                'webtoon' => new QueryParameter(filter: new IriFilter()),
+            ]
+        ),
         new Get(
             security: "object.getReader() == user or is_granted('ROLE_MODO')",
             securityMessage: "Ce suivi ne vous appartient pas."
@@ -44,24 +47,25 @@ use Symfony\Component\Validator\Constraints as Assert;
             securityPostDenormalizeMessage: "Webtoon introuvable.",
             denormalizationContext: ['groups' => ['webtoon_user:write', 'webtoon_user:create']],
             normalizationContext: ['groups' => ['webtoon:read'], 'skip_null_values' => false],
-            processor: WebtoonUserProcessor::class
+            read: true,
+            provider: WebtoonUserCreateProvider::class
         ),
         new Patch(
             security: "object.getReader() == user",
             securityMessage: "Ce suivi ne vous appartient pas.",
-            denormalizationContext: ['groups' => ['webtoon_user:write']],
-            processor: WebtoonUserProcessor::class
+            denormalizationContext: ['groups' => ['webtoon_user:write']]
         ),
         new Delete(
             security: "object.getReader() == user",
-            securityMessage: "Ce suivi ne vous appartient pas.",
-            processor: WebtoonUserProcessor::class
+            securityMessage: "Ce suivi ne vous appartient pas."
         ),
     ],
     normalizationContext: ['groups' => ['webtoon_user:read', 'webtoon:read'], 'skip_null_values' => false]
 )]
 final class WebtoonUser
 {
+    public const STATES = ['reading', 'pause', 'break', 'completed'];
+
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
@@ -90,10 +94,16 @@ final class WebtoonUser
     #[Groups(['webtoon:read', 'webtoon_user:read', 'webtoon_user:write'])]
     private ?int $bookmark = null;
 
-    // Dernière création ou modification par l'API (tri « Modification » de la bibliothèque) ; null pour un suivi
-    // antérieur à ce champ
+    // Dernière création ou modification du suivi (tri « Modification » de la bibliothèque) : posée par le constructeur,
+    // et non par un PrePersist qui écraserait la date fixée par une factory de test, puis par onPreUpdate() ; null pour
+    // un suivi antérieur à ce champ
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $updated = null;
+
+    public function __construct()
+    {
+        $this->updated = new \DateTimeImmutable();
+    }
 
     public function getId(): ?int
     {
@@ -170,6 +180,12 @@ final class WebtoonUser
         $this->updated = $updated;
 
         return $this;
+    }
+
+    #[ORM\PreUpdate]
+    public function onPreUpdate(): void
+    {
+        $this->updated = new \DateTimeImmutable();
     }
 
     public function isFollowing(): bool

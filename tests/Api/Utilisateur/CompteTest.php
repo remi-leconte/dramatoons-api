@@ -8,21 +8,28 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session (POST /token/refresh)')]
+#[TestDox('Compte : inscription (POST /users), connexion (POST /login) et session de l’extension (POST /token/refresh)')]
 final class CompteTest extends ApiTestCase
 {
     /**
      * @param array<string, mixed> $donnees
      */
-    private function inscription(array $donnees): void
+    private function inscription(array $donnees): ResponseInterface
     {
-        $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
     }
 
     private function utilisateur(string $login): ?User
     {
         return static::getContainer()->get(UserRepository::class)->findOneBy(['login' => $login]);
+    }
+
+    private function jeton(string $jeton): RefreshToken
+    {
+        return static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)->findOneBy(['refreshToken' => $jeton]);
     }
 
     #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, email non vérifié')]
@@ -54,7 +61,7 @@ final class CompteTest extends ApiTestCase
     public function testInscriptionParUnAdministrateur(): void
     {
         $this->post(UserFactory::new()->administrateur()->create(), '/users', [
-            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'password' => 'secret',
+            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret',
             'roles' => ['ROLE_ADMIN'], 'publish' => false, 'verified' => true,
         ]);
 
@@ -68,9 +75,54 @@ final class CompteTest extends ApiTestCase
     #[TestDox('Le login, l’email et le mot de passe sont obligatoires : 422')]
     public function testInscriptionChampsObligatoires(): void
     {
-        foreach (['login', 'email', 'password'] as $champ) {
+        foreach (['login', 'email', 'plainPassword'] as $champ) {
             $this->inscription([$champ => '']);
             $this->assertResponseStatusCodeSame(422);
+        }
+    }
+
+    #[TestDox('Sans mot de passe, l’inscription est refusée : 422')]
+    public function testInscriptionSansMotDePasse(): void
+    {
+        $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test']);
+
+        $this->assertResponseStatusCodeSame(422);
+        $this->assertNull($this->utilisateur('nouveau'));
+    }
+
+    #[TestDox('À l’inscription, le mot de passe est enregistré haché, jamais en clair')]
+    public function testInscriptionMotDePasseHache(): void
+    {
+        $this->inscription([]);
+
+        $this->assertResponseStatusCodeSame(201);
+        $hash = $this->utilisateur('nouveau')->getPassword();
+        $this->assertNotSame('secret', $hash);
+        $this->assertTrue(password_verify('secret', $hash));
+        $this->connexion('nouveau', 'secret');
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Le champ password n’est jamais écrit par le client, quel que soit le groupe d’écriture')]
+    public function testChampPasswordJamaisEcrit(): void
+    {
+        // À l'inscription, un password écrit serait aussitôt remplacé par le hachage de plainPassword : aucune
+        // réponse HTTP ne le montrerait, seul le désérialiseur le peut
+        $serializer = static::getContainer()->get(SerializerInterface::class);
+
+        foreach (['user:write', 'user:patch:owner', 'user:patch:admin'] as $groupe) {
+            $utilisateur = $serializer->denormalize(['password' => 'clair', 'plainPassword' => 'secret'], User::class, null, ['groups' => [$groupe]]);
+            $this->assertNull($utilisateur->getPassword(), 'Groupe '.$groupe);
+        }
+    }
+
+    #[TestDox('Un login ou un email qui n’est pas un texte : 422, avec la violation sur ce champ')]
+    public function testInscriptionMauvaisType(): void
+    {
+        foreach (['login' => ['x'], 'email' => 123] as $champ => $valeur) {
+            $reponse = $this->inscription([$champ => $valeur]);
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertContains($champ, array_column($reponse->toArray(false)['violations'] ?? [], 'propertyPath'), 'Champ : '.$champ);
         }
     }
 
@@ -86,16 +138,17 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(422);
     }
 
-    #[TestDox('On se connecte avec son login et son mot de passe ; la date de dernière connexion est enregistrée')]
+    #[TestDox('On se connecte avec son login et son mot de passe : jetons et compte renvoyés ; la date de dernière connexion est enregistrée')]
     public function testConnexionParLogin(): void
     {
-        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'lastLogin' => null]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'lastLogin' => null]);
 
         $reponse = $this->connexion('lecteur', 'secret');
 
         $this->assertResponseIsSuccessful();
         $this->assertArrayHasKey('token', $reponse->toArray());
         $this->assertArrayHasKey('refresh_token', $reponse->toArray());
+        $this->assertSame(['id' => $utilisateur->getId(), 'login' => 'lecteur', 'roles' => ['ROLE_USER']], $reponse->toArray()['user']);
         $this->assertNotNull($this->utilisateur('lecteur')->getLastLogin());
     }
 
@@ -138,28 +191,66 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('La session dure 1 h ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 30 jours à partir de ce renouvellement')]
+    #[TestDox('Extension : le jeton dure 15 min ; chaque renouvellement donne un nouveau jeton de renouvellement, valable 15 jours à partir de ce renouvellement')]
     public function testDureeDeSession(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
         $connexion = $this->connexion('lecteur', 'secret')->toArray();
 
         $jeton = json_decode(base64_decode(strtr(explode('.', $connexion['token'])[1], '-_', '+/')), true);
-        $this->assertSame(3600, $jeton['exp'] - $jeton['iat']);
+        $this->assertSame(900, $jeton['exp'] - $jeton['iat']);
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+15 days'))->getTimestamp(), $this->jeton($connexion['refresh_token'])->getValid()->getTimestamp(), 60);
 
-        // Jeton vieilli de 25 jours : le renouvellement doit repartir pour 30 jours, pas garder l'échéance de la connexion
-        $jetons = static::getContainer()->get('doctrine')->getRepository(RefreshToken::class);
-        $jetons->findOneBy(['refreshToken' => $connexion['refresh_token']])->setValid(new \DateTime('+5 days'));
+        // Jeton vieilli de 10 jours : le renouvellement doit repartir pour 15 jours, pas garder l'échéance de la connexion
+        $this->jeton($connexion['refresh_token'])->setValid(new \DateTime('+5 days'));
         static::getContainer()->get('doctrine')->getManager()->flush();
 
         $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $connexion['refresh_token']]])->toArray();
         $this->assertResponseIsSuccessful();
         $this->assertArrayHasKey('token', $renouvellement);
         $this->assertNotSame($connexion['refresh_token'], $renouvellement['refresh_token']);
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+15 days'))->getTimestamp(), $this->jeton($renouvellement['refresh_token'])->getValid()->getTimestamp(), 60);
+    }
 
-        $validite = static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)
-            ->findOneBy(['refreshToken' => $renouvellement['refresh_token']])->getValid();
-        $this->assertEqualsWithDelta((new \DateTimeImmutable('+30 days'))->getTimestamp(), $validite->getTimestamp(), 60);
+    #[TestDox('Extension : un jeton de renouvellement inutilisé depuis plus de 15 jours est refusé : 401')]
+    public function testSessionInutiliseeDepuisQuinzeJours(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->jeton($jeton)->setValid(new \DateTime('-1 minute'));
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+
+        $this->assertResponseStatusCodeSame(401);
+    }
+
+    #[TestDox('Extension : la session finit 60 jours après la connexion, même renouvelée chaque jour ; l’échéance ne recule pas au renouvellement, une nouvelle connexion repart pour 60 jours')]
+    public function testDureeMaximaleDeSession(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+60 days'))->getTimestamp(), $this->jeton($jeton)->getFamilyValid()->getTimestamp(), 60);
+
+        // Connexion faite il y a 58 jours : le renouvellement ne donne que les 2 jours qui restent
+        $echeance = new \DateTime('+2 days');
+        $this->jeton($jeton)->setFamilyValid($echeance);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]])->toArray();
+        $this->assertResponseIsSuccessful();
+        $nouveau = $this->jeton($renouvellement['refresh_token']);
+        $this->assertSame($echeance->getTimestamp(), $nouveau->getFamilyValid()->getTimestamp());
+        $this->assertSame($echeance->getTimestamp(), $nouveau->getValid()->getTimestamp());
+
+        // Les 60 jours passés, la session est refusée, même avec un jeton utilisé la veille
+        $nouveau->setFamilyValid(new \DateTime('-1 minute'))->setValid(new \DateTime('-1 minute'));
+        static::getContainer()->get('doctrine')->getManager()->flush();
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
+        $this->assertResponseStatusCodeSame(401);
+
+        $reconnexion = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertEqualsWithDelta((new \DateTimeImmutable('+60 days'))->getTimestamp(), $this->jeton($reconnexion)->getFamilyValid()->getTimestamp(), 60);
     }
 
     #[TestDox('Un jeton de renouvellement ne sert qu’une fois : 401 à la seconde utilisation')]
@@ -169,6 +260,29 @@ final class CompteTest extends ApiTestCase
         $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+        $this->assertResponseIsSuccessful();
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+        $this->assertResponseStatusCodeSame(401);
+    }
+
+    #[TestDox('Un jeton de renouvellement émis avant les familles de jetons (sans famille) renouvelle toujours la session, une seule fois ; le nouveau jeton a une famille')]
+    public function testJetonSansFamille(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
+        $this->assertSame(1, static::getContainer()->get('doctrine')->getManager()->createQueryBuilder()
+            ->update(RefreshToken::class, 'r')->set('r.family', 'NULL')->set('r.familyValid', 'NULL')
+            ->where('r.refreshToken = :jeton')->andWhere('r.family IS NOT NULL')->setParameter('jeton', $jeton)
+            ->getQuery()->execute());
+
+        $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]])->toArray();
+        $this->assertResponseIsSuccessful();
+        $this->assertArrayHasKey('token', $renouvellement);
+        $this->assertNotNull(static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)
+            ->findOneBy(['refreshToken' => $renouvellement['refresh_token']])->getFamily());
+
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
         $this->assertResponseIsSuccessful();
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);

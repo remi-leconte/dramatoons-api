@@ -217,7 +217,7 @@ final class WebtoonSuiviTest extends ApiTestCase
     {
         $suivi = WebtoonUserFactory::createOne(['webtoon' => WebtoonFactory::new()->publie()]);
 
-        $reponse = $this->client(UserFactory::new()->moderateur()->create())->request('GET', '/webtoon_users', ['query' => ['webtoon' => $suivi->getWebtoon()->getId()]]);
+        $reponse = $this->client(UserFactory::new()->moderateur()->create())->request('GET', '/webtoon_users', ['query' => ['webtoon' => '/webtoons/'.$suivi->getWebtoon()->getId()]]);
 
         $this->assertResponseIsSuccessful();
         $lecteur = $reponse->toArray()['member'][0]['reader'];

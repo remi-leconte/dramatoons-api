@@ -4,7 +4,7 @@ services:
   php:
     # Image publiée par publish.yml : le serveur ne construit rien
     image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
-    environment:
+    environment: &php-environment
       APP_ENV: prod
       APP_DEBUG: "0"
       APP_SECRET: ${APP_SECRET:?}
@@ -14,12 +14,20 @@ services:
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}
       MAILER_DSN: ${MAILER_DSN:?}
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?}
+      # Verrou des limiteurs (tentatives de connexion) : un fichier suffit, un seul conteneur php reçoit les connexions
+      LOCK_DSN: flock
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
       DELETED_USER_PASSWORD: ${DELETED_USER_PASSWORD:-}
     volumes:
       - uploads_data:/var/www/html/public/upload
       - ./config/jwt:/var/www/html/config/jwt
+    user: "0:0"
+
+  worker:
+    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    environment: *php-environment
+    # root pour l'entrypoint, qui lance ensuite la console en www-data
     user: "0:0"
 
   nginx:

@@ -1,0 +1,583 @@
+<?php
+
+namespace App\Tests\Api\Utilisateur;
+
+use ApiPlatform\Test\Client;
+use App\Entity\User;
+use App\Repository\UserRepository;
+use App\Tests\Api\ApiTestCase;
+use App\Tests\Factory\UserFactory;
+use App\Tests\Factory\WebtoonFactory;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+
+#[TestDox('Session du site : connexion par cookie (POST /session/login), « se souvenir de moi », déconnexion et coupures')]
+final class SessionSiteTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+
+    private const QUINZE_JOURS = 15 * 24 * 3600;
+
+    /** Un navigateur : un client qui garde ses cookies d'une requête à l'autre. */
+    private function navigateur(): Client
+    {
+        return static::createClient([], ['headers' => ['Accept' => 'application/ld+json']]);
+    }
+
+    private function connexionSite(Client $navigateur, string $login, string $motDePasse): ResponseInterface
+    {
+        return $navigateur->request('POST', '/session/login', ['json' => ['login' => $login, 'password' => $motDePasse]]);
+    }
+
+    private function navigateurConnecte(User $utilisateur): Client
+    {
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'secret')->getStatusCode());
+
+        return $navigateur;
+    }
+
+    private function seSouvenir(Client $navigateur): ?Cookie
+    {
+        return $navigateur->getKernelBrowser()->getCookieJar()->get('REMEMBERME');
+    }
+
+    /** Le même navigateur après la perte de sa session (fermeture, session expirée) : il ne garde que « se souvenir de moi ». */
+    private function sansSession(Client $navigateur): Client
+    {
+        $cookie = $this->seSouvenir($navigateur);
+        $this->assertNotNull($cookie, 'Pas de cookie « se souvenir de moi »');
+        $nouveau = $this->navigateur();
+        $nouveau->getKernelBrowser()->getCookieJar()->set($cookie);
+
+        return $nouveau;
+    }
+
+    /**
+     * Comme une vraie requête, qui relit le compte en base : un client neuf, pas encore utilisé, garde sinon en mémoire
+     * le compte tel que Foundry le lui a lu, d'avant un changement fait par un autre client.
+     */
+    private function me(Client $navigateur): ResponseInterface
+    {
+        $navigateur->getKernelBrowser()->getKernel()->shutdown();
+
+        return $navigateur->request('GET', '/me');
+    }
+
+    private function assertConnecte(Client $navigateur, ?string $login = null): void
+    {
+        $reponse = $this->me($navigateur);
+        $this->assertSame(200, $reponse->getStatusCode());
+        if (null !== $login) {
+            $this->assertSame($login, $reponse->toArray()['username']);
+        }
+    }
+
+    private function assertDeconnecte(Client $navigateur): void
+    {
+        $this->assertSame(401, $this->me($navigateur)->getStatusCode());
+    }
+
+    /**
+     * @param array<string, mixed> $donnees
+     */
+    private function patchSite(Client $navigateur, User $utilisateur, array $donnees): void
+    {
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), [
+            'json' => $donnees,
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+        $this->assertSame(200, $reponse->getStatusCode());
+    }
+
+    private function effacerDerniereConnexion(User $utilisateur): void
+    {
+        static::getContainer()->get(Connection::class)->executeStatement('UPDATE user SET lastLogin = NULL WHERE id = ?', [$utilisateur->getId()]);
+    }
+
+    private function derniereConnexion(User $utilisateur): ?\DateTimeInterface
+    {
+        static::ensureKernelShutdown();
+
+        return static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin();
+    }
+
+    #[TestDox('La connexion renvoie le compte, sans aucun jeton, et pose des cookies httpOnly, SameSite=Strict ; la dernière connexion est enregistrée')]
+    public function testConnexion(): void
+    {
+        $utilisateur = UserFactory::new()->moderateur()->avecMotDePasse('secret')->create(['lastLogin' => null]);
+        $navigateur = $this->navigateur();
+
+        $reponse = $this->connexionSite($navigateur, $utilisateur->getLogin(), 'secret');
+
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertSame(['user' => [
+            'id' => $utilisateur->getId(),
+            'login' => $utilisateur->getLogin(),
+            'roles' => ['ROLE_MODO', 'ROLE_USER'],
+        ]], $reponse->toArray());
+
+        $cookies = $reponse->getHeaders()['set-cookie'];
+        $this->assertCount(2, $cookies, 'Un cookie de session et un cookie « se souvenir de moi »');
+        foreach ($cookies as $cookie) {
+            $this->assertStringContainsStringIgnoringCase('httponly', $cookie);
+            $this->assertStringContainsStringIgnoringCase('samesite=strict', $cookie);
+        }
+
+        $this->assertConnecte($navigateur, $utilisateur->getLogin());
+        $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin());
+    }
+
+    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé, avec les messages de /login')]
+    public function testConnexionRefusee(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $desactive = UserFactory::new()->avecMotDePasse('secret')->create(['publish' => false]);
+
+        foreach ([[$utilisateur->getLogin(), 'faux'], [$utilisateur->getEmail(), 'secret']] as [$login, $motDePasse]) {
+            $navigateur = $this->navigateur();
+            $reponse = $this->connexionSite($navigateur, $login, $motDePasse);
+            $this->assertSame(401, $reponse->getStatusCode());
+            $this->assertSame('Invalid credentials.', $reponse->toArray(false)['message']);
+            $this->assertNull($this->seSouvenir($navigateur));
+            $this->assertDeconnecte($navigateur);
+        }
+
+        $navigateur = $this->navigateur();
+        $reponse = $this->connexionSite($navigateur, $desactive->getLogin(), 'secret');
+        $this->assertSame(401, $reponse->getStatusCode());
+        $this->assertSame('Votre compte a été désactivé.', $reponse->toArray(false)['message']);
+        $this->assertDeconnecte($navigateur);
+    }
+
+    #[TestDox('Une connexion qui n’est pas en JSON (formulaire posté par une autre page) est refusée, sans cookie')]
+    public function testConnexionHorsJson(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateur();
+
+        $reponse = $navigateur->request('POST', '/session/login', ['body' => ['login' => $utilisateur->getLogin(), 'password' => 'secret']]);
+
+        $this->assertSame(401, $reponse->getStatusCode());
+        $this->assertNull($this->seSouvenir($navigateur));
+        $this->assertDeconnecte($navigateur);
+    }
+
+    #[TestDox('Sans session, le cookie « se souvenir de moi » reconnecte pendant 15 jours, et chaque usage le prolonge de 15 jours')]
+    public function testSeSouvenirProlonge(): void
+    {
+        $horloge = self::mockTime();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+
+        $horloge->modify('+14 days');
+        $navigateur = $this->sansSession($navigateur);
+        $this->assertConnecte($navigateur, $utilisateur->getLogin());
+        // Échéance signée dans le cookie (« :login:échéance:signature ») ; Max-Age, lui, est calculé sur l'heure réelle
+        $this->assertSame((string) ($horloge->now()->getTimestamp() + self::QUINZE_JOURS), explode(':', urldecode((string) $this->seSouvenir($navigateur)?->getValue()))[2], 'Cookie prolongé de 15 jours');
+
+        // 28 jours après la connexion, mais 14 jours après le dernier usage
+        $horloge->modify('+14 days');
+        $this->assertConnecte($this->sansSession($navigateur), $utilisateur->getLogin());
+    }
+
+    #[TestDox('Après 15 jours sans venir, le cookie « se souvenir de moi » ne reconnecte plus')]
+    public function testSeSouvenirExpire(): void
+    {
+        $horloge = self::mockTime();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+
+        $horloge->modify('+15 days +1 second');
+
+        $this->assertDeconnecte($this->sansSession($navigateur));
+    }
+
+    #[TestDox('La déconnexion (POST seulement) efface les deux cookies : le navigateur n’est plus connecté, même rouvert')]
+    public function testDeconnexion(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+
+        // Une simple adresse chargée par une autre page (GET) ne déconnecte pas
+        $this->assertSame(405, $navigateur->request('GET', '/session/logout')->getStatusCode());
+        $this->assertConnecte($navigateur);
+
+        $this->assertSame(204, $navigateur->request('POST', '/session/logout')->getStatusCode());
+
+        $this->assertNull($this->seSouvenir($navigateur));
+        $this->assertDeconnecte($navigateur);
+    }
+
+    #[TestDox('Un nouveau mot de passe choisi depuis le site coupe toutes les sessions du site, celle qui l’a choisi comprise, même rouvertes')]
+    public function testNouveauMotDePasse(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouverts = [$this->sansSession($premier), $this->sansSession($second)];
+
+        $this->patchSite($premier, $utilisateur, ['plainPassword' => 'nouveau']);
+
+        foreach ([$premier, $second, ...$rouverts] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'nouveau')->getStatusCode());
+        $this->assertConnecte($navigateur);
+    }
+
+    #[TestDox('Un nouveau mot de passe choisi depuis l’extension ou le lien de mot de passe oublié coupe aussi les sessions du site')]
+    public function testNouveauMotDePasseAilleurs(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($navigateur);
+        $this->assertSame(200, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau'])->getStatusCode());
+
+        $this->assertDeconnecte($rouvert);
+        $this->assertDeconnecte($navigateur);
+
+        $autre = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($autre);
+        $rouvert = $this->sansSession($navigateur);
+        $this->post(null, '/users/forgot-password', ['email' => $autre->getEmail()]);
+        $jeton = $this->jetonDuMail('/reset-password', $autre->getEmail());
+        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau'])->getStatusCode());
+
+        $this->assertDeconnecte($rouvert);
+        $this->assertDeconnecte($navigateur);
+    }
+
+    #[TestDox('Un changement de login déconnecte toutes les sessions du site, celle qui l’a fait comprise')]
+    public function testChangementDeLogin(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouverts = [$this->sansSession($premier), $this->sansSession($second)];
+
+        $ancien = $utilisateur->getLogin();
+        $intact = $this->sansSession($second);
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+
+        foreach ([$premier, $second, ...$rouverts] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+
+        // Login remis à son ancienne valeur : un cookie émis avant, pas utilisé entre-temps, reste refusé
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['login' => $ancien])->getStatusCode());
+        $this->assertDeconnecte($intact);
+    }
+
+    #[TestDox('Après un changement de login, un nouveau compte qui reprend l’ancien login n’hérite pas des sessions du site ; le nouveau login se connecte')]
+    public function testLoginReprisApresChangement(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($second);
+
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$premier, $second, $rouvert] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, 'nouveau-login', 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, 'nouveau-login');
+    }
+
+    #[TestDox('Après un changement de login par un administrateur, les sessions du site sont coupées, et un nouveau compte qui reprend l’ancien login n’en hérite pas')]
+    public function testLoginReprisApresChangementParUnAdministrateur(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $premier = $this->navigateurConnecte($utilisateur);
+        $second = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($second);
+
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login'])->getStatusCode());
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$premier, $second, $rouvert] as $navigateur) {
+            $this->assertDeconnecte($navigateur);
+        }
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, 'nouveau-login', 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, 'nouveau-login');
+    }
+
+    #[TestDox('Un login changé par un administrateur puis remis à son ancienne valeur ne rend pas les sessions du site d’avant le premier changement')]
+    public function testRetourALAncienLogin(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        $this->assertSame(200, $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login'])->getStatusCode());
+        $this->assertSame(200, $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => $ancien])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Le nouveau compte qui reprend un login libéré se connecte au site')]
+    public function testNouveauCompteAuLoginRepris(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login']);
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, $ancien, 'secret')->getStatusCode());
+        $this->assertConnecte($navigateur, $ancien);
+    }
+
+    #[TestDox('Après la suppression d’un compte, un nouveau compte qui reprend son login n’hérite pas de ses sessions du site')]
+    public function testLoginReprisApresSuppression(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $ancien = $utilisateur->getLogin();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $autre = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($autre);
+
+        $this->assertSame(204, $navigateur->request('DELETE', '/users/'.$utilisateur->getId())->getStatusCode());
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
+
+        foreach ([$navigateur, $autre, $rouvert] as $client) {
+            $this->assertDeconnecte($client);
+        }
+    }
+
+    #[TestDox('Un compte désactivé par un administrateur est refusé dès sa requête suivante sur le site, même rouvert')]
+    public function testDesactivation(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['publish' => false])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Un compte désactivé puis réactivé doit se reconnecter, même sur un navigateur qui n’est pas revenu entre-temps')]
+    public function testReactivation(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $admin = UserFactory::new()->administrateur()->create();
+
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['publish' => false])->getStatusCode());
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['publish' => true])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+        $this->assertSame(200, $this->connexionSite($this->navigateur(), $utilisateur->getLogin(), 'secret')->getStatusCode());
+    }
+
+    #[TestDox('Un compte supprimé depuis le site n’a plus de session, même rouverte')]
+    public function testSuppressionDuCompte(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($navigateur);
+
+        $this->assertSame(204, $navigateur->request('DELETE', '/users/'.$utilisateur->getId())->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Un changement de rôle déconnecte du site, sur tous les navigateurs ; à la reconnexion, le nouveau rôle compte')]
+    public function testChangementDeRole(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_MODO']])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertNull($this->seSouvenir($navigateur));
+        $this->assertDeconnecte($rouvert);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $this->assertEqualsCanonicalizing(['ROLE_MODO', 'ROLE_USER'], $this->me($navigateur)->toArray()['roles']);
+        $this->assertSame(200, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
+    }
+
+    #[TestDox('Un rôle retiré ne compte plus : le compte est déconnecté du site sur tous les navigateurs, et reconnecté, il n’a plus ce rôle')]
+    public function testRetraitDeRole(): void
+    {
+        $utilisateur = UserFactory::new()->moderateur()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $this->assertSame(200, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
+
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_USER']])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $this->assertSame(['ROLE_USER'], $this->me($navigateur)->toArray()['roles']);
+        $this->assertSame(403, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
+    }
+
+    #[TestDox('Un rôle retiré puis rendu ne fait pas de nouveau accepter un cookie « se souvenir de moi » émis avant')]
+    public function testRoleRetirePuisRendu(): void
+    {
+        $utilisateur = UserFactory::new()->moderateur()->avecMotDePasse('secret')->create();
+        $intact = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $admin = UserFactory::new()->administrateur()->create();
+
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_USER']])->getStatusCode());
+        $this->assertSame(200, $this->patch($admin, '/users/'.$utilisateur->getId(), ['roles' => ['ROLE_MODO']])->getStatusCode());
+
+        $this->assertDeconnecte($intact);
+    }
+
+    #[TestDox('Un administrateur qui se retire son rôle depuis le site est déconnecté du site, pas de l’extension')]
+    public function testAdministrateurSeRetireSonRole(): void
+    {
+        $admin = UserFactory::new()->administrateur()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($admin);
+        $jeton = $this->connexion($admin->getLogin(), 'secret')->toArray()['token'];
+
+        $this->patchSite($navigateur, $admin, ['roles' => ['ROLE_USER']]);
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertNull($this->seSouvenir($navigateur));
+        $reponse = $this->client()->request('GET', '/me', ['auth_bearer' => $jeton]);
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertSame(['ROLE_USER'], $reponse->toArray()['roles']);
+    }
+
+    #[TestDox('La dernière connexion suit la connexion, la reconnexion par « se souvenir de moi » et le renouvellement de jeton de l’extension, pas chaque requête de l’extension')]
+    public function testDerniereConnexion(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        $extension = $this->connexion($utilisateur->getLogin(), 'secret')->toArray();
+
+        $this->effacerDerniereConnexion($utilisateur);
+        $this->assertConnecte($rouvert);
+        $this->assertNotNull($this->derniereConnexion($utilisateur), 'Reconnexion par « se souvenir de moi »');
+
+        $this->effacerDerniereConnexion($utilisateur);
+        $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $extension['token']])->getStatusCode());
+        $this->assertNull($this->derniereConnexion($utilisateur), 'Requête de l’extension');
+
+        $this->assertSame(200, $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $extension['refresh_token']]])->getStatusCode());
+        $this->assertNotNull($this->derniereConnexion($utilisateur), 'Renouvellement de jeton');
+    }
+
+    #[TestDox('Un changement d’email ne déconnecte pas')]
+    public function testChangementDEmail(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+
+        $this->patchSite($navigateur, $utilisateur, ['email' => 'nouveau@dramatoons.test']);
+
+        $this->assertConnecte($navigateur);
+        $this->assertConnecte($this->sansSession($navigateur));
+    }
+
+    #[TestDox('L’extension n’est pas touchée : /login et /token/refresh ne posent aucun cookie, et une requête avec un JWT est lue avec lui, quel que soit le cookie présent')]
+    public function testExtensionIntacte(): void
+    {
+        $lecteur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $autre = UserFactory::new()->avecMotDePasse('secret')->create();
+
+        $reponse = $this->connexion($lecteur->getLogin(), 'secret');
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertArrayNotHasKey('set-cookie', $reponse->getHeaders());
+        $reponse = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $reponse->toArray()['refresh_token']]]);
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertArrayNotHasKey('set-cookie', $reponse->getHeaders());
+        $jeton = $reponse->toArray()['token'];
+
+        $navigateur = $this->navigateurConnecte($autre);
+        $reponse = $navigateur->request('GET', '/me', ['auth_bearer' => $jeton]);
+        $this->assertSame(200, $reponse->getStatusCode());
+        $this->assertSame($lecteur->getLogin(), $reponse->toArray()['username']);
+
+        // Une déconnexion du site ne coupe pas la session de l'extension
+        $site = $this->navigateurConnecte($lecteur);
+        $this->assertSame(204, $site->request('POST', '/session/logout')->getStatusCode());
+        $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $jeton])->getStatusCode());
+
+        // La déconnexion du site reste celle du site, même envoyée avec le jeton de l'extension (documentation de l'API)
+        $site = $this->navigateurConnecte($lecteur);
+        $this->assertSame(204, $site->request('POST', '/session/logout', ['auth_bearer' => $jeton])->getStatusCode());
+        $this->assertDeconnecte($site);
+        $this->assertSame(200, $this->client()->request('GET', '/me', ['auth_bearer' => $jeton])->getStatusCode());
+    }
+
+    #[TestDox('Une modification envoyée par une page d’une autre origine, même un sous-domaine, est refusée avec les cookies ; l’extension n’est pas concernée')]
+    public function testOrigineNonAutorisee(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $webtoon = WebtoonFactory::new()->create(['creator' => $utilisateur]);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        // Sous-domaine du même site que l'API de test (localhost), absent de CORS_ALLOW_ORIGIN : SameSite ne l'arrête pas
+        $sousDomaine = ['Origin' => 'http://recette.localhost'];
+
+        // Formulaire multipart : le navigateur l'envoie sans requête préalable, le CORS ne l'arrête pas
+        $reponse = $navigateur->request('POST', '/webtoons/'.$webtoon->getId().'/cover', ['headers' => $sousDomaine + ['Content-Type' => 'multipart/form-data']]);
+        $this->assertSame(403, $reponse->getStatusCode());
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(403, $reponse->getStatusCode());
+        $this->assertSame(403, $this->navigateur()->request('POST', '/session/login', ['json' => ['login' => $utilisateur->getLogin(), 'password' => 'secret'], 'headers' => $sousDomaine])->getStatusCode());
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'site@dramatoons.test'], 'headers' => ['Origin' => 'http://localhost:5173', 'Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(200, $reponse->getStatusCode());
+
+        $jeton = $this->connexion($utilisateur->getLogin(), 'secret')->toArray()['token'];
+        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
+        $this->assertSame(200, $reponse->getStatusCode());
+    }
+
+    /**
+     * Demande du navigateur avant une modification venue d'une autre origine (requête CORS préalable).
+     */
+    private function preflight(string $origine): ResponseInterface
+    {
+        $utilisateur = UserFactory::createOne();
+
+        return $this->client()->request('OPTIONS', '/users/'.$utilisateur->getId(), ['headers' => [
+            'Origin' => $origine,
+            'Access-Control-Request-Method' => 'PATCH',
+        ]]);
+    }
+
+    #[TestDox('Le site, origine autorisée, peut appeler l’API avec ses cookies')]
+    public function testOrigineDuSite(): void
+    {
+        // Origine autorisée en test (CORS_ALLOW_ORIGIN de .env.test)
+        $entetes = $this->preflight('http://localhost:5173')->getHeaders(false);
+
+        $this->assertSame(['http://localhost:5173'], $entetes['access-control-allow-origin'] ?? null);
+        $this->assertSame(['true'], $entetes['access-control-allow-credentials'] ?? null);
+    }
+
+    #[TestDox('Une page d’un autre site n’obtient pas l’autorisation de modifier un compte avec les cookies')]
+    public function testAutreSite(): void
+    {
+        // Sans cet en-tête, le navigateur n'envoie pas la modification
+        $this->assertArrayNotHasKey('access-control-allow-origin', $this->preflight('https://pirate.example')->getHeaders(false));
+    }
+}

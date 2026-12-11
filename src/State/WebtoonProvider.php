@@ -2,6 +2,8 @@
 
 namespace App\State;
 
+use ApiPlatform\State\Pagination\Pagination;
+use ApiPlatform\State\ParameterNotFound;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
@@ -13,10 +15,14 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 final class WebtoonProvider implements ProviderInterface
 {
+    public const MODES = ['bibliotheque', 'catalogue', 'search', 'ext', 'admin'];
+    public const SORTS = ['added', 'title', 'rating', 'user_rating', 'user_updated', 'id', 'status', 'publish', 'updated'];
+
     public function __construct(
         private WebtoonRepository $webtoonRepository,
         private Security $security,
-        private TagAwareCacheInterface $cache
+        private TagAwareCacheInterface $cache,
+        private Pagination $pagination
     ) {}
 
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): object|array
@@ -28,27 +34,30 @@ final class WebtoonProvider implements ProviderInterface
             return [];
         }
 
-        $filters = $context['filters'] ?? [];
-        if (empty($filters['mode'])) {
-            return [];
-        }
-        
-        $paginationEnabled = filter_var($filters['pagination'] ?? true, FILTER_VALIDATE_BOOLEAN);
-        $page = max(1, (int) ($filters['page'] ?? 1));
-        $limit = !$paginationEnabled ? null : (int) ($filters['itemsPerPage'] ?? 20); // admin / ext
+        // Valeurs validées par API Platform ; les défauts sont ceux des paramètres de l'opération GetCollection de
+        // Webtoon, et un filtre absent vaut null
+        $parametres = $operation->getParameters();
+        $valeur = static function (string $cle) use ($parametres): mixed {
+            $brute = $parametres?->get($cle)?->getValue();
+
+            return $brute instanceof ParameterNotFound ? null : $brute;
+        };
+
+        $paginationEnabled = $this->pagination->isEnabled($operation, $context);
+        [$page, , $limit] = $this->pagination->getPagination($operation, $context);
 
         $queryParams = [
-            'mode' => ($filters['mode'] === 'admin' && $this->security->isGranted('ROLE_MODO')) ? 'admin' : (in_array($filters['mode'], ['catalogue', 'bibliotheque', 'search', 'ext'], true) ? $filters['mode'] : 'bibliotheque'), // admin / catalogue / bibliotheque / search
-            'title' => $filters['title'] ?? '', // admin / bibliothèque / catalogue
-            'status' => $filters['status'] ?? [], // bibliothèque / catalogue
-            'exclude_status' => $filters['exclude_status'] ?? [], // bibliothèque / catalogue
-            'statusWebtoon' => in_array($filters['statusWebtoon'] ?? null, ['completed', 'ongoing'], true) ? $filters['statusWebtoon'] : '', // tous
-            'id' => isset($filters['id']) ? (int) $filters['id'] : null, // admin
-            'publish' => isset($filters['publish']) ? filter_var($filters['publish'], FILTER_VALIDATE_BOOLEAN) : true, // admin
+            'mode' => $valeur('mode'),
+            'title' => $valeur('title'),
+            'status' => $valeur('status'),
+            'exclude_status' => $valeur('exclude_status'),
+            'statusWebtoon' => $valeur('statusWebtoon'),
+            'id' => $valeur('id'),
+            'publish' => $valeur('publish'),
             'page' => $page,
-            'limit' => $limit, // admin (GET) / bibliothèque / catalogue
-            'sortBy' => $filters['sortBy'] ?? 'added',
-            'sortOrder' => is_string($filters['sortOrder'] ?? null) && 'ASC' === strtoupper($filters['sortOrder']) ? 'ASC' : 'DESC'
+            'limit' => $paginationEnabled ? $limit : null,
+            'sortBy' => $valeur('sortBy'),
+            'sortOrder' => strtoupper($valeur('sortOrder')),
         ];
         
         $cacheKey = sprintf('webtoons_u%d_%s', $user->getId(), md5(json_encode($queryParams)));

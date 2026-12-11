@@ -1,12 +1,23 @@
+# yaml-language-server: $schema=../schema.json
 # see https://symfony.com/doc/current/reference/configuration/framework.html
 framework:
     secret: '%env(APP_SECRET)%'
 
-    # Note that the session will be started ONLY if you read or write from it.
-    session: true
+    # Une session perdue (éviction de Redis) n'est pas une déconnexion : « se souvenir de moi » la recrée
+    session:
+        handler_id: '%env(REDIS_URL)%'
+        isolate_attributes: true
+        cookie_samesite: strict
+        cookie_secure: auto
 
     #esi: true
     #fragments: true
+
+when@prod:
+    framework:
+        session:
+            # Le HTTPS s'arrête au proxy du serveur : PHP ne voit que du HTTP et « auto » ne mettrait pas Secure
+            cookie_secure: true
 
 when@test:
     framework:

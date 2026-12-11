@@ -3,7 +3,14 @@
 
 namespace App\Entity;
 
+use App\Dto\ForgotPasswordInput;
+use App\Dto\ResendVerificationInput;
+use App\Dto\ResetPasswordInput;
+use App\State\ForgotPasswordProcessor;
+use App\State\ResendVerificationProcessor;
+use App\State\ResetPasswordProcessor;
 use App\State\UserDeleteProcessor;
+use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
@@ -11,9 +18,12 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Patch;
-use ApiPlatform\Metadata\ApiFilter;
-use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
-use ApiPlatform\Doctrine\Orm\Filter\OrderFilter;
+use ApiPlatform\Metadata\QueryParameter;
+use Symfony\Component\TypeInfo\Type\BuiltinType;
+use Symfony\Component\TypeInfo\TypeIdentifier;
+use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
+use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
+use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use App\Repository\UserRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -21,6 +31,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Security\Core\User\EquatableInterface;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -34,7 +45,15 @@ use Symfony\Component\Security\Core\User\UserInterface;
     operations: [
         new GetCollection(
             normalizationContext: ['groups' => ['user:read']],
-            security: "is_granted('ROLE_ADMIN')"
+            security: "is_granted('ROLE_ADMIN')",
+            parameters: [
+                'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
+                'login' => new QueryParameter(filter: new PartialSearchFilter()),
+                'email' => new QueryParameter(filter: new PartialSearchFilter()),
+                'roles' => new QueryParameter(filter: new PartialSearchFilter()),
+                // Sans liste, le tri accepterait tout champ, mot de passe compris
+                'order[:property]' => new QueryParameter(filter: new SortFilter(), properties: ['id', 'login', 'email', 'roles', 'lastLogin']),
+            ]
         ),
         new Get(
             normalizationContext: ['groups' => ['user:read']],
@@ -43,6 +62,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
         new Post(
             denormalizationContext: ['groups' => ['user:write']],
             normalizationContext: ['groups' => ['user:read']],
+            validationContext: ['groups' => ['Default', 'user:create']],
             processor: UserProcessor::class
         ),
         new Patch(
@@ -56,23 +76,55 @@ use Symfony\Component\Security\Core\User\UserInterface;
             security: "is_granted('ROLE_ADMIN') or object == user",
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le supprimer.",
             processor: UserDeleteProcessor::class
+        ),
+        new Post(
+            uriTemplate: '/users/forgot-password',
+            input: ForgotPasswordInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:forgot']],
+            processor: ForgotPasswordProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Demande de réinitialisation de mot de passe.',
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/reset-password',
+            input: ResetPasswordInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:reset_password']],
+            processor: ResetPasswordProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Valide le changement de mot de passe via le token.',
+                description: 'Reçoit le token et le nouveau mot de passe, vérifie la validité, et met à jour l\'utilisateur. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/resend-verification',
+            input: ResendVerificationInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:resend']],
+            processor: ResendVerificationProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
+                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/verify',
+            name: UserVerificationProcessor::ROUTE,
+            input: false,
+            // Appel anonyme avec un lien réutilisable : la réponse ne dit rien du compte
+            output: false,
+            processor: UserVerificationProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
+            )
         )
     ]
 )]
-#[ApiFilter(SearchFilter::class, properties: [
-    'id' => 'exact',
-    'login' => 'partial',
-    'email' => 'partial',
-    'roles' => 'partial'
-])]
-#[ApiFilter(OrderFilter::class, properties: [
-    'id',
-    'login',
-    'email',
-    'roles',
-    'lastLogin'
-])]
-final class User implements UserInterface, PasswordAuthenticatedUserInterface
+final class User implements UserInterface, PasswordAuthenticatedUserInterface, EquatableInterface
 {
     /** Compte qui reçoit les webtoons des comptes supprimés (créé par app:create-deleted-user). */
     public const DELETED_USER_LOGIN = 'Utilisateur supprimé';
@@ -97,9 +149,12 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     private ?array $roles = null;
 
     #[ORM\Column(length: 255)]
-    #[Assert\NotBlank(message: "Le mot de passe est obligatoire.")]
-    #[Groups(['user:write', 'user:patch:owner'])]
     private ?string $password = null;
+
+    #[Assert\NotNull(message: "Le mot de passe est obligatoire.", groups: ['user:create'])]
+    #[Assert\NotBlank(message: "Le mot de passe est obligatoire.", allowNull: true)]
+    #[Groups(['user:write', 'user:patch:owner'])]
+    private ?string $plainPassword = null;
 
     #[ORM\Column(length: 255, unique: true)]
     #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
@@ -114,12 +169,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Groups(['user:read:owner'])]
     private ?\DateTimeInterface $updated = null;
 
-    #[ORM\Column(name: 'resetTokenExpiration', type: 'datetime_immutable', nullable: true)]
-    private ?\DateTimeInterface $resetTokenExpiration = null;
-
-    #[ORM\Column(name: 'resetToken', length: 255, nullable: true)]
-    private ?string $resetToken = null;
-
+    /** Signe les cookies « se souvenir de moi » : le changer les annule tous. */
     #[ORM\Column(name: 'rememberToken', length: 64, nullable: true)]
     private ?string $rememberToken = null;
 
@@ -157,6 +207,52 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->updated = new \DateTimeImmutable();
     }
     
+    // Pas les suivis ni les webtoons en session, et le mot de passe en empreinte seulement, comme le recommande Symfony
+    public function __serialize(): array
+    {
+        return [
+            'id' => $this->id,
+            'login' => $this->login,
+            'password' => null === $this->password ? null : hash('crc32c', $this->password),
+            'roles' => $this->roles,
+            'rememberToken' => null === $this->rememberToken ? null : hash('crc32c', $this->rememberToken),
+        ];
+    }
+
+    public function __unserialize(array $data): void
+    {
+        $this->id = $data['id'];
+        $this->login = $data['login'];
+        $this->password = $data['password'];
+        $this->roles = $data['roles'];
+        $this->rememberToken = $data['rememberToken'] ?? null;
+    }
+
+    // Contrôles par défaut de Symfony (mot de passe, login, rôles), plus rememberToken
+    public function isEqualTo(UserInterface $user): bool
+    {
+        if (!$user instanceof self) {
+            return false;
+        }
+
+        $motDePasse = (string) $user->getPassword();
+        if ($this->password !== $motDePasse && $this->password !== hash('crc32c', $motDePasse)) {
+            return false;
+        }
+
+        $jeton = $user->getRememberToken();
+        if ($this->rememberToken !== $jeton && $this->rememberToken !== (null === $jeton ? null : hash('crc32c', $jeton))) {
+            return false;
+        }
+
+        $roles = $this->getRoles();
+        $rolesRelus = $user->getRoles();
+        sort($roles);
+        sort($rolesRelus);
+
+        return $this->login === $user->getUserIdentifier() && $roles === $rolesRelus;
+    }
+
     #[ORM\PreUpdate] // modification de la date de modification à chaque update
     public function setUpdatedValue(): void
     {
@@ -227,6 +323,18 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    public function getPlainPassword(): ?string
+    {
+        return $this->plainPassword;
+    }
+
+    public function setPlainPassword(?string $plainPassword): static
+    {
+        $this->plainPassword = $plainPassword;
+
+        return $this;
+    }
+
     public function getLogin(): ?string
     {
         return $this->login;
@@ -259,30 +367,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setUpdated(\DateTimeInterface $updated): static
     {
         $this->updated = $updated;
-
-        return $this;
-    }
-
-    public function getResetTokenExpiration(): ?\DateTimeInterface
-    {
-        return $this->resetTokenExpiration;
-    }
-
-    public function setResetTokenExpiration(?\DateTimeInterface $resetTokenExpiration): static
-    {
-        $this->resetTokenExpiration = $resetTokenExpiration;
-
-        return $this;
-    }
-
-    public function getResetToken(): ?string
-    {
-        return $this->resetToken;
-    }
-
-    public function setResetToken(?string $resetToken): static
-    {
-        $this->resetToken = $resetToken;
 
         return $this;
     }
