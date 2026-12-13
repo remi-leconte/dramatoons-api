@@ -581,12 +581,15 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertArrayNotHasKey('access-control-allow-origin', $this->preflight('https://pirate.example')->getHeaders(false));
     }
 
-    #[TestDox('Le site n’est plus autorisé à envoyer l’ancien mot de passe de la recette')]
+    #[TestDox('Le site n’est pas autorisé à envoyer l’en-tête de l’ancien mot de passe de la recette')]
     public function testAncienMotDePasseDeRecette(): void
     {
-        $autorises = fn (string $demandes): string => strtolower(implode(',', $this->preflight('http://localhost:5173', $demandes)->getHeaders(false)['access-control-allow-headers'] ?? []));
+        $autorise = $this->preflight('http://localhost:5173', 'content-type');
+        $this->assertSame(200, $autorise->getStatusCode());
+        $this->assertStringContainsStringIgnoringCase('content-type', $autorise->getHeaders(false)['access-control-allow-headers'][0] ?? '');
 
-        $this->assertStringContainsString('content-type', $autorises('content-type'));
-        $this->assertStringNotContainsString('x-staging-auth', $autorises('content-type, x-staging-auth'));
+        $refuse = $this->preflight('http://localhost:5173', 'content-type, x-staging-auth');
+        $this->assertSame(400, $refuse->getStatusCode());
+        $this->assertStringNotContainsStringIgnoringCase('x-staging-auth', $refuse->getHeaders(false)['access-control-allow-headers'][0] ?? '');
     }
 }
