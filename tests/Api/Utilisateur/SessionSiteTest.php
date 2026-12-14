@@ -554,14 +554,14 @@ final class SessionSiteTest extends ApiTestCase
     /**
      * Demande du navigateur avant une modification venue d'une autre origine (requête CORS préalable).
      */
-    private function preflight(string $origine): ResponseInterface
+    private function preflight(string $origine, ?string $entetesDemandes = null): ResponseInterface
     {
         $utilisateur = UserFactory::createOne();
 
         return $this->client()->request('OPTIONS', '/users/'.$utilisateur->getId(), ['headers' => [
             'Origin' => $origine,
             'Access-Control-Request-Method' => 'PATCH',
-        ]]);
+        ] + ($entetesDemandes ? ['Access-Control-Request-Headers' => $entetesDemandes] : [])]);
     }
 
     #[TestDox('Le site, origine autorisée, peut appeler l’API avec ses cookies')]
@@ -579,5 +579,18 @@ final class SessionSiteTest extends ApiTestCase
     {
         // Sans cet en-tête, le navigateur n'envoie pas la modification
         $this->assertArrayNotHasKey('access-control-allow-origin', $this->preflight('https://pirate.example')->getHeaders(false));
+    }
+
+    #[TestDox('Le site n’est pas autorisé à envoyer l’en-tête de l’ancien mot de passe de la recette')]
+    public function testAncienMotDePasseDeRecette(): void
+    {
+        // Une requête préalable acceptée annonce la liste complète des en-têtes autorisés
+        $autorise = $this->preflight('http://localhost:5173', 'content-type');
+        $this->assertSame(200, $autorise->getStatusCode());
+        $autorises = $autorise->getHeaders(false)['access-control-allow-headers'][0] ?? '';
+        $this->assertStringContainsStringIgnoringCase('content-type', $autorises);
+        $this->assertStringNotContainsStringIgnoringCase('x-staging-auth', $autorises);
+
+        $this->assertSame(400, $this->preflight('http://localhost:5173', 'content-type, x-staging-auth')->getStatusCode());
     }
 }

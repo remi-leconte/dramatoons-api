@@ -19,3 +19,4 @@ phpstan.dist.neon
 .phpunit.cache
 CLAUDE.md
 README.md
+.claude
