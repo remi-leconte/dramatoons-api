@@ -3,6 +3,7 @@ paths:
   - "src/State/WebtoonProvider.php"
   - "src/Repository/WebtoonRepository.php"
   - "src/Entity/Webtoon.php"
+  - "src/Entity/WebtoonUser.php"
   - "src/EventListener/WebtoonCacheInvalidatorListener.php"
   - "tests/Api/FiltresTest.php"
   - "tests/Api/Webtoon/WebtoonListingTest.php"

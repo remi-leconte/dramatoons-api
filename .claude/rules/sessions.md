@@ -9,11 +9,13 @@ paths:
   - "src/Entity/User.php"
   - "src/Entity/RefreshToken.php"
   - "src/Security/**"
+  - "src/Controller/SessionController.php"
   - "src/EventListener/**"
   - "src/State/UserProcessor.php"
   - "src/State/ResetPasswordProcessor.php"
   - "src/State/UserDeleteProcessor.php"
   - "tests/Api/Utilisateur/**"
+  - "tests/Api/ApiTestCase.php"
 ---
 # Connexions et sessions
 
