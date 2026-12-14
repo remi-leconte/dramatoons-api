@@ -1,6 +1,7 @@
 ---
 paths:
   - "config/packages/security.yaml"
+  - "config/packages/cache.yaml"
   - "config/packages/rate_limiter.yaml"
   - "config/packages/lock.yaml"
   - "config/packages/gesdinet_jwt_refresh_token.yaml"

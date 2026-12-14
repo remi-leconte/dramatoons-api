@@ -1,5 +1,6 @@
 ---
 paths:
+  - "config/packages/cache.yaml"
   - "src/State/WebtoonProvider.php"
   - "src/Repository/WebtoonRepository.php"
   - "src/Entity/Webtoon.php"
