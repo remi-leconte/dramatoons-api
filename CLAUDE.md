@@ -29,6 +29,7 @@ docker compose exec php composer test                             # tests PHPUni
 - `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée. En prod et en recette, l'entrypoint génère les clés JWT et applique les migrations au démarrage de `php-fpm`, et lance la console (`php …`) en `www-data` ; en dev, les migrations se lancent à la main.
 - Service `worker` (même image que `php`) : `messenger:consume scheduler_default`, qui exécute les tâches planifiées ; il s'arrête toutes les heures ou au-delà de 128 Mo et Docker le relance. L'extension `pcntl` de l'image lui fait finir proprement le message en cours sur un arrêt de Docker (SIGTERM), au lieu d'attendre d'être tué 10 s plus tard. En dev, le relancer (`docker compose restart worker`) après une modification du planning.
 - Données de test (`app:test-data`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié ; mot de passe `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Utilisées par l'agent `testeur`.
+- Migrations (pouvoir toujours remettre la version précédente) : `.claude/rules/migrations.md`.
 - Recipes Symfony : `.claude/rules/recipes.md`.
 - `config/reference.php` et `config/schema.json` (options des bundles et leur schéma, lu par les éditeurs grâce à la première ligne des fichiers de `config/packages/`) sont régénérés en dev : les commiter avec la mise à jour qui les change.
 

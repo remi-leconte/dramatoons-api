@@ -1,0 +1,17 @@
+---
+paths:
+  - "migrations/**"
+  - "src/Entity/**"
+---
+# Migrations
+
+Règle : on doit toujours pouvoir remettre la version précédente de l'API sans perdre ce que les lecteurs ont saisi. Un retour arrière redéploie l'ancienne image sans défaire les migrations : l'ancien code tourne donc sur le schéma et les données de la nouvelle version. Pourquoi ce choix : fiche [0008](https://github.com/remi-leconte/dramatoons-workspace/blob/main/docs/decisions/0008-retour-a-la-version-precedente.md) du workspace.
+
+La façon de respecter la règle (une ou plusieurs versions) se décide dans la discussion du ticket. À vérifier pour chaque migration :
+- **L'ancien code peut encore écrire** : une colonne ajoutée est nullable ou a une valeur par défaut en base (`options: ['default' => …]`), sinon ses `INSERT` échouent ; une contrainte ajoutée ne refuse pas ce qu'il enregistre normalement.
+- **L'ancien code peut encore lire** : Doctrine lit et écrit toute colonne mappée. Une colonne que l'ancien code mappe n'est donc ni supprimée, ni renommée, et ne reçoit aucune valeur qu'il ne sait pas lire (`NULL` dans une propriété non nullable, nouvel état, autre format).
+- **L'ancien code retrouve les saisies** faites avec la nouvelle version : si une donnée change de place ou de format, le nouveau code continue de remplir l'ancienne colonne.
+- **La version corrigée, livrée après un retour arrière, reprend ce qui a été saisi entre-temps** avec l'ancien code : la migration de reprise, déjà jouée, ne se rejoue pas ; il en faut une nouvelle.
+- **Effacement voulu** (doublons, sessions à couper) : le ticket fonctionnel l'annonce, et l'ancien code fonctionne toujours ensuite.
+
+Une migration déjà passée en recette ne se modifie plus : on la corrige par une nouvelle migration.
