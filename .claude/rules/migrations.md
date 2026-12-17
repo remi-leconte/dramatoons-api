@@ -7,8 +7,13 @@ paths:
 
 Règle : on doit toujours pouvoir remettre la version précédente de l'API sans perdre ce que les lecteurs ont saisi. Un retour arrière redéploie l'ancienne image sans défaire les migrations : l'ancien code tourne donc sur le schéma et les données de la nouvelle version. Pourquoi ce choix : fiche [0008](https://github.com/remi-leconte/dramatoons-workspace/blob/main/docs/decisions/0008-retour-a-la-version-precedente.md) du workspace.
 
+« L'ancien code » est à la fois :
+- celui de la version en production (`main`), que la release remplace d'un coup avec toutes ses migrations : ce que ce code utilise ne se retire que dans une release suivante, jamais par un second ticket de la même release ;
+- celui de la fusion juste avant dans la release, sur lequel on remet la recette : une colonne ajoutée dans cette même release ne se supprime ni ne se renomme dans la fusion qui cesse de s'en servir, mais au plus tôt dans la suivante.
+
 La façon de respecter la règle (une ou plusieurs versions) se décide dans la discussion du ticket. À vérifier pour chaque migration :
 - **L'ancien code peut encore écrire** : une colonne ajoutée est nullable ou a une valeur par défaut en base (`options: ['default' => …]`), sinon ses `INSERT` échouent ; une contrainte ajoutée ne refuse pas ce qu'il enregistre normalement.
+- **L'ancien code peut encore supprimer** : la clé étrangère d'une nouvelle table ou colonne vers une table existante a un `onDelete` en base (`CASCADE` ou `SET NULL`). L'ancien code ignore une cascade de l'ORM (`cascade: ['remove']`) : sans `onDelete`, supprimer un compte, un webtoon ou un suivi échouerait.
 - **L'ancien code peut encore lire** : Doctrine lit et écrit toute colonne mappée. Une colonne que l'ancien code mappe n'est donc ni supprimée, ni renommée, et ne reçoit aucune valeur qu'il ne sait pas lire (`NULL` dans une propriété non nullable, nouvel état, autre format).
 - **L'ancien code retrouve les saisies** faites avec la nouvelle version : si une donnée change de place ou de format, le nouveau code continue de remplir l'ancienne colonne.
 - **La version corrigée, livrée après un retour arrière, reprend ce qui a été saisi entre-temps** avec l'ancien code : la migration de reprise, déjà jouée, ne se rejoue pas ; il en faut une nouvelle.
