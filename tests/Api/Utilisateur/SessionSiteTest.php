@@ -220,14 +220,14 @@ final class SessionSiteTest extends ApiTestCase
         $second = $this->navigateurConnecte($utilisateur);
         $rouverts = [$this->sansSession($premier), $this->sansSession($second)];
 
-        $this->patchSite($premier, $utilisateur, ['plainPassword' => 'nouveau']);
+        $this->patchSite($premier, $utilisateur, ['plainPassword' => 'nouveau mot de passe']);
 
         foreach ([$premier, $second, ...$rouverts] as $navigateur) {
             $this->assertDeconnecte($navigateur);
         }
 
         $navigateur = $this->navigateur();
-        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'nouveau')->getStatusCode());
+        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'nouveau mot de passe')->getStatusCode());
         $this->assertConnecte($navigateur);
     }
 
@@ -237,7 +237,7 @@ final class SessionSiteTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $navigateur = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($navigateur);
-        $this->assertSame(200, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau'])->getStatusCode());
+        $this->assertSame(200, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau mot de passe'])->getStatusCode());
 
         $this->assertDeconnecte($rouvert);
         $this->assertDeconnecte($navigateur);
@@ -247,7 +247,7 @@ final class SessionSiteTest extends ApiTestCase
         $rouvert = $this->sansSession($navigateur);
         $this->post(null, '/users/forgot-password', ['email' => $autre->getEmail()]);
         $jeton = $this->jetonDuMail('/reset-password', $autre->getEmail());
-        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau'])->getStatusCode());
+        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe'])->getStatusCode());
 
         $this->assertDeconnecte($rouvert);
         $this->assertDeconnecte($navigateur);

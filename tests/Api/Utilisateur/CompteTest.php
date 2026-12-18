@@ -19,7 +19,7 @@ final class CompteTest extends ApiTestCase
      */
     private function inscription(array $donnees): ResponseInterface
     {
-        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'mon secret de lecture']);
     }
 
     private function utilisateur(string $login): ?User
@@ -61,7 +61,7 @@ final class CompteTest extends ApiTestCase
     public function testInscriptionParUnAdministrateur(): void
     {
         $this->post(UserFactory::new()->administrateur()->create(), '/users', [
-            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret',
+            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'mon secret de lecture',
             'roles' => ['ROLE_ADMIN'], 'publish' => false, 'verified' => true,
         ]);
 
@@ -97,9 +97,9 @@ final class CompteTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(201);
         $hash = $this->utilisateur('nouveau')->getPassword();
-        $this->assertNotSame('secret', $hash);
-        $this->assertTrue(password_verify('secret', $hash));
-        $this->connexion('nouveau', 'secret');
+        $this->assertNotSame('mon secret de lecture', $hash);
+        $this->assertTrue(password_verify('mon secret de lecture', $hash));
+        $this->connexion('nouveau', 'mon secret de lecture');
         $this->assertResponseIsSuccessful();
     }
 
