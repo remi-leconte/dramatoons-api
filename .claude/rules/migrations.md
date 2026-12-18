@@ -8,8 +8,12 @@ paths:
   - "src/Security/**"
   - "src/Service/**"
   - "src/EventListener/**"
+  - "src/Scheduler/**"
   - "config/packages/cache.yaml"
   - "config/packages/doctrine.yaml"
+  - "config/packages/framework.yaml"
+  - "config/packages/gesdinet_jwt_refresh_token.yaml"
+  - "config/packages/rate_limiter.yaml"
   - "config/packages/vich_uploader.yaml"
 ---
 # Migrations et changements de données
@@ -18,7 +22,8 @@ Règle : on doit toujours pouvoir remettre la version précédente de l'API sans
 
 « L'ancien code » est à la fois :
 - celui de la version en production (`main`), que la release remplace d'un coup avec toutes ses migrations : ce que ce code utilise ne se retire que dans une release suivante, jamais par un second ticket de la même release ;
-- celui de la fusion juste avant dans la release, sur lequel on remet la recette : une table ou une colonne ajoutée dans cette même release ne se supprime ni ne se renomme dans la fusion qui cesse de s'en servir (défini plus bas), mais au plus tôt dans une fusion suivante de cette release.
+- celui de la fusion juste avant dans la release, sur lequel on remet la recette : une table ou une colonne ajoutée dans cette même release ne se supprime ni ne se renomme dans la fusion qui cesse de s'en servir (défini plus bas), mais au plus tôt dans une fusion suivante de cette release ;
+- pour un hotfix qui change des données, aussi celui de la release en cours de développement, que la recette reprend ensuite : il tourne sur la base du hotfix jusqu'à ce que `main` soit fusionnée dans cette release.
 
 La façon de respecter la règle (une ou plusieurs versions) se décide dans la discussion du ticket. Pièges connus, à vérifier pour chaque changement de données (la règle s'applique aussi à un cas absent de cette liste) :
 - **L'ancien code peut encore écrire** : une colonne ajoutée est nullable ou a une valeur par défaut en base (`options: ['default' => …]`), sinon ses `INSERT` échouent ; une contrainte ajoutée ne refuse pas ce qu'il enregistre normalement.
