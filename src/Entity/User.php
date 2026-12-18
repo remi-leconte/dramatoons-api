@@ -12,6 +12,7 @@ use App\State\ResetPasswordProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Get;
@@ -153,6 +154,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
 
     #[Assert\NotNull(message: "Le mot de passe est obligatoire.", groups: ['user:create'])]
     #[Assert\NotBlank(message: "Le mot de passe est obligatoire.", allowNull: true)]
+    #[NouveauMotDePasse]
     #[Groups(['user:write', 'user:patch:owner'])]
     private ?string $plainPassword = null;
 

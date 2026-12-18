@@ -10,6 +10,15 @@ framework:
         cookie_samesite: strict
         cookie_secure: auto
 
+    # Base des mots de passe fuités (App\Validator\MotDePasseNonFuite) : une lenteur du service ne doit pas bloquer
+    # l'inscription ou le changement de mot de passe, qui se fait alors sans cette vérification
+    http_client:
+        scoped_clients:
+            base_des_fuites.client:
+                base_uri: 'https://api.pwnedpasswords.com'
+                timeout: 2
+                max_duration: 3
+
     #esi: true
     #fragments: true
 
@@ -22,5 +31,8 @@ when@prod:
 when@test:
     framework:
         test: true
+        # Aucun appel réel à la base des fuites
+        http_client:
+            mock_response_factory: App\Tests\BaseDesFuitesSimulee
         session:
             storage_factory_id: session.storage.factory.mock_file

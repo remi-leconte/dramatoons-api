@@ -67,7 +67,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $premiere = $this->session($utilisateur);
         $seconde = $this->session($utilisateur);
 
-        $this->patchAvecSession($premiere['token'], $utilisateur, ['plainPassword' => 'nouveau']);
+        $this->patchAvecSession($premiere['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe']);
 
         $this->assertSessionCoupee($premiere);
         $this->assertSessionCoupee($seconde);
@@ -77,11 +77,11 @@ final class CoupureSessionsTest extends ApiTestCase
     public function testReconnexionApresCoupure(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
-        $this->patchAvecSession($this->session($utilisateur)['token'], $utilisateur, ['plainPassword' => 'nouveau']);
+        $this->patchAvecSession($this->session($utilisateur)['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe']);
 
         // Un jeton émis dans la même seconde que la coupure est refusé : la marque n'est précise qu'à la seconde
         sleep(1);
-        $session = $this->connexion($utilisateur->getLogin(), 'nouveau')->toArray();
+        $session = $this->connexion($utilisateur->getLogin(), 'nouveau mot de passe')->toArray();
 
         $this->assertSessionActive(['token' => $session['token'], 'refresh_token' => $session['refresh_token']]);
 
@@ -108,7 +108,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $this->post(null, '/users/forgot-password', ['email' => $utilisateur->getEmail()]);
         $jeton = $this->jetonDuMail('/reset-password', $utilisateur->getEmail());
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful();
 
         $this->assertSessionCoupee($session);

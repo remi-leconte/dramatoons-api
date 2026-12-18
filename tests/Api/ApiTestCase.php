@@ -5,6 +5,7 @@ namespace App\Tests\Api;
 use ApiPlatform\Test\ApiTestCase as BaseApiTestCase;
 use ApiPlatform\Test\Client;
 use App\Entity\User;
+use App\Tests\BaseDesFuitesSimulee;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -22,6 +23,7 @@ abstract class ApiTestCase extends BaseApiTestCase
         // Les tentatives de connexion sont comptées par IP dans Redis, qui survit d'un test à l'autre : toutes les
         // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
         static::getContainer()->get('cache.limiteur_connexion')->clear();
+        BaseDesFuitesSimulee::reinitialiser();
     }
 
     protected function client(?User $utilisateur = null): Client
