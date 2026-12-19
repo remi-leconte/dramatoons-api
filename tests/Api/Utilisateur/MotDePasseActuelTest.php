@@ -316,7 +316,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertSame('lecteur', $this->relire($compte)->getLogin());
     }
 
-    #[TestDox('Un mot de passe actuel absent ou vide ne compte pas : 6 envois refusés (422), puis la connexion et un changement avec le bon mot de passe passent')]
+    #[TestDox('Un mot de passe actuel absent ou vide ne compte pas : des envois refusés (422) pour l’email, le login et la suppression, puis la connexion et un changement avec le bon mot de passe passent')]
     public function testMotDePasseVideNeComptePas(): void
     {
         $compte = $this->compte();
