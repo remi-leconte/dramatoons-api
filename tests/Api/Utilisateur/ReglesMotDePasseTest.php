@@ -42,7 +42,7 @@ final class ReglesMotDePasseTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
 
         if ('profil' === $endroit) {
-            return $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => $motDePasse]);
+            return $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => $motDePasse, 'currentPassword' => 'ancien']);
         }
 
         $this->post(null, '/users/forgot-password', ['email' => 'lecteur@dramatoons.test']);

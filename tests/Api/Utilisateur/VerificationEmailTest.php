@@ -111,9 +111,9 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Après un changement d’email, le compte repasse à « non vérifié » et un lien valable 1 h est envoyé à la nouvelle adresse')]
     public function testChangementDEmail(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
 
         $this->assertResponseIsSuccessful();
         $lien = $this->lienDeVerification('nouvelle@dramatoons.test');
@@ -124,11 +124,11 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Après un changement d’email, un lien envoyé à l’ancienne adresse est refusé : 404 ; celui de la nouvelle adresse vérifie l’email')]
     public function testLienDeLAncienneAdresse(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => false]);
         $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getEmail()]);
         $ancien = $this->lienDeVerification($utilisateur->getEmail());
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
         $nouveau = $this->lienDeVerification('nouvelle@dramatoons.test');
 
         $this->verifier($ancien);

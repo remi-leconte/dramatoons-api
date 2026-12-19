@@ -6,12 +6,15 @@ namespace App\Entity;
 use App\Dto\ForgotPasswordInput;
 use App\Dto\ResendVerificationInput;
 use App\Dto\ResetPasswordInput;
+use App\Dto\SuppressionCompteInput;
 use App\State\ForgotPasswordProcessor;
 use App\State\ResendVerificationProcessor;
 use App\State\ResetPasswordProcessor;
+use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\MotDePasseActuelExige;
 use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
@@ -37,6 +40,7 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\HasLifecycleCallbacks]
+#[MotDePasseActuelExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.")]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
@@ -74,9 +78,26 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserProcessor::class
         ),
         new Delete(
-            security: "is_granted('ROLE_ADMIN') or object == user",
-            securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le supprimer.",
+            // Son propre compte se supprime avec le mot de passe actuel, par /users/{id}/suppression
+            security: "is_granted('ROLE_ADMIN') and object != user",
+            securityMessage: "Pour supprimer votre propre compte, passez par votre profil. Seul un administrateur peut supprimer le compte d'un autre.",
             processor: UserDeleteProcessor::class
+        ),
+        new Post(
+            uriTemplate: '/users/{id}/suppression',
+            // Un corps n'a pas de sens défini sur DELETE (RFC 9110, 9.3.5) : le mot de passe passe par un POST
+            input: SuppressionCompteInput::class,
+            output: false,
+            read: true,
+            status: 204,
+            denormalizationContext: ['groups' => ['user:suppression']],
+            security: 'object == user',
+            securityMessage: "Seul l'utilisateur propriétaire de ce compte peut le supprimer ici.",
+            processor: SuppressionCompteProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Suppression de son propre compte, avec son mot de passe actuel.',
+                description: 'Reçoit `currentPassword`. Réponse : 204, sans contenu. Mot de passe actuel vide ou faux : 422, rien n\'est supprimé ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà).'
+            )
         ),
         new Post(
             uriTemplate: '/users/forgot-password',
@@ -157,6 +178,10 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[NouveauMotDePasse]
     #[Groups(['user:write', 'user:patch:owner'])]
     private ?string $plainPassword = null;
+
+    /** Exigé pour changer de mot de passe ou d'email (MotDePasseActuelExige), jamais enregistré. */
+    #[Groups(['user:patch:owner'])]
+    private ?string $currentPassword = null;
 
     #[ORM\Column(length: 255, unique: true)]
     #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
@@ -333,6 +358,18 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     public function setPlainPassword(?string $plainPassword): static
     {
         $this->plainPassword = $plainPassword;
+
+        return $this;
+    }
+
+    public function getCurrentPassword(): ?string
+    {
+        return $this->currentPassword;
+    }
+
+    public function setCurrentPassword(?string $currentPassword): static
+    {
+        $this->currentPassword = $currentPassword;
 
         return $this;
     }

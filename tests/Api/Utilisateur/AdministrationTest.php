@@ -109,7 +109,7 @@ final class AdministrationTest extends ApiTestCase
             $this->assertSame($roles, json_decode($connexion->fetchOne('SELECT roles FROM user WHERE id = ?', [$id]), true));
         }
         $sansRole = UserFactory::find(array_key_first($attendus));
-        $this->patch($sansRole, '/users/'.$sansRole->getId(), ['email' => 'migre@dramatoons.test']);
+        $this->patch($sansRole, '/users/'.$sansRole->getId(), ['login' => 'migre']);
         $this->assertResponseIsSuccessful();
     }
 

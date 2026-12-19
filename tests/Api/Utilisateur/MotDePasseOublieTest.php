@@ -154,10 +154,10 @@ final class MotDePasseOublieTest extends ApiTestCase
     #[TestDox('Un compte avec une demande de lien en cours peut être supprimé')]
     public function testSuppressionDuCompteAvecDemandeEnCours(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $this->demanderLien($utilisateur->getEmail());
 
-        $this->client($utilisateur)->request('DELETE', '/users/'.$utilisateur->getId());
+        $this->post($utilisateur, '/users/'.$utilisateur->getId().'/suppression', ['currentPassword' => 'secret']);
 
         $this->assertResponseStatusCodeSame(204);
     }
@@ -167,8 +167,8 @@ final class MotDePasseOublieTest extends ApiTestCase
      */
     public static function modificationsDuCompte(): iterable
     {
-        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test']];
-        yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'nouveau mot de passe']];
+        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']];
+        yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']];
         yield 'un administrateur change l’email' => [true, ['email' => 'nouvelle@dramatoons.test']];
     }
 
@@ -179,7 +179,7 @@ final class MotDePasseOublieTest extends ApiTestCase
     #[TestDox('Quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
     public function testModificationDuCompteInvalideLesLiens(bool $parUnAdministrateur, array $modification): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $jeton = $this->demanderLien($utilisateur->getEmail());
 
         $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $modification);
