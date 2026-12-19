@@ -267,6 +267,20 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertTrue(password_verify(self::ACTUEL, $relu->getPassword()));
     }
 
+    #[TestDox('Un mot de passe actuel absent ou vide ne compte pas : 6 envois refusés (422), puis la connexion et un changement avec le bon mot de passe passent')]
+    public function testMotDePasseVideNeComptePas(): void
+    {
+        $compte = $this->compte();
+        for ($i = 0; $i < 3; ++$i) {
+            $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), ['email' => 'nouveau@dramatoons.test']));
+            $this->assertMotDePasseActuelIncorrect($this->supprimer($compte, $compte, ''));
+        }
+
+        $this->assertSame(200, $this->connexion('lecteur', self::ACTUEL)->getStatusCode());
+        $this->patch($compte, '/users/'.$compte->getId(), ['email' => 'nouveau@dramatoons.test', 'currentPassword' => self::ACTUEL]);
+        $this->assertResponseIsSuccessful();
+    }
+
     #[TestDox('Les échecs de connexion comptent aussi : 5 échecs à la connexion bloquent le changement de mot de passe')]
     public function testCompteurCommunAvecLaConnexion(): void
     {

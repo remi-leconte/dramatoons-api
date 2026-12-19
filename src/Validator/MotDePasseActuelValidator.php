@@ -34,7 +34,8 @@ final class MotDePasseActuelValidator extends UserPasswordValidator
     {
         $utilisateur = $this->tokenStorage->getToken()?->getUser();
         $requete = $this->requestStack->getMainRequest()?->duplicate();
-        if (null === $utilisateur || null === $requete) {
+        // Sans mot de passe, rien n'est essayé : le refus ne compte pas (l'administration n'en envoie jamais)
+        if (null === $utilisateur || null === $requete || null === $password || '' === $password) {
             parent::validate($password, $constraint);
 
             return;
