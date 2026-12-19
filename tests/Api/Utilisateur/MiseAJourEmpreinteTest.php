@@ -146,6 +146,21 @@ final class MiseAJourEmpreinteTest extends ApiTestCase
         $this->assertSame(401, $this->me($apres));
     }
 
+    #[TestDox('Le cookie « se souvenir de moi » posé par la connexion qui met le hash à jour reconnecte ce navigateur après la perte de sa session')]
+    public function testSeSouvenirDuNavigateurQuiSeConnecte(): void
+    {
+        $utilisateur = $this->utilisateurAncienReglage();
+        $navigateur = $this->navigateur();
+        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur)->getStatusCode());
+        $this->assertReglageActuel($this->hashEnBase($utilisateur));
+        $cookie = $navigateur->getKernelBrowser()->getCookieJar()->get('REMEMBERME');
+        $this->assertNotNull($cookie);
+
+        $sansSession = $this->navigateur();
+        $sansSession->getKernelBrowser()->getCookieJar()->set($cookie);
+        $this->assertSame(200, $this->me($sansSession));
+    }
+
     #[TestDox('Après la mise à jour, l’extension reste connectée')]
     public function testSessionExtension(): void
     {
