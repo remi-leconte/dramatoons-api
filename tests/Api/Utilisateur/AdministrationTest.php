@@ -94,7 +94,7 @@ final class AdministrationTest extends ApiTestCase
     {
         $attendus = [];
         foreach ([[[], 'ROLE_USER'], [['ROLE_USER', 'ROLE_MODO'], 'ROLE_MODO'], [['ROLE_ADMIN', 'ROLE_MODO'], 'ROLE_ADMIN'], [['ROLE_INCONNU'], 'ROLE_USER'], [['x' => 'ROLE_ADMIN'], 'ROLE_ADMIN'], [['ROLE-ADMIN'], 'ROLE_USER'], [['ROLE_MODO'], 'ROLE_MODO']] as [$roles, $role]) {
-            $attendus[UserFactory::createOne(['roles' => $roles])->getId()] = [$role];
+            $attendus[UserFactory::new()->avecMotDePasse('secret')->create(['roles' => $roles])->getId()] = [$role];
         }
 
         require_once \dirname(__DIR__, 3).'/migrations/Version20261116180000.php';
@@ -109,7 +109,7 @@ final class AdministrationTest extends ApiTestCase
             $this->assertSame($roles, json_decode($connexion->fetchOne('SELECT roles FROM user WHERE id = ?', [$id]), true));
         }
         $sansRole = UserFactory::find(array_key_first($attendus));
-        $this->patch($sansRole, '/users/'.$sansRole->getId(), ['login' => 'migre']);
+        $this->patch($sansRole, '/users/'.$sansRole->getId(), ['login' => 'migre', 'currentPassword' => 'secret']);
         $this->assertResponseIsSuccessful();
     }
 

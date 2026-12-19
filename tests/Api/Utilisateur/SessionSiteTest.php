@@ -263,7 +263,7 @@ final class SessionSiteTest extends ApiTestCase
 
         $ancien = $utilisateur->getLogin();
         $intact = $this->sansSession($second);
-        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
 
         foreach ([$premier, $second, ...$rouverts] as $navigateur) {
             $this->assertDeconnecte($navigateur);
@@ -283,7 +283,7 @@ final class SessionSiteTest extends ApiTestCase
         $second = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($second);
 
-        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         foreach ([$premier, $second, $rouvert] as $navigateur) {
@@ -335,7 +335,7 @@ final class SessionSiteTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $ancien = $utilisateur->getLogin();
-        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         $navigateur = $this->navigateur();

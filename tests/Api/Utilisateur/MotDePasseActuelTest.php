@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Mot de passe actuel exigé pour changer de mot de passe ou d’email, ou supprimer son compte')]
+#[TestDox('Mot de passe actuel exigé pour changer de mot de passe, d’email ou de login, ou supprimer son compte')]
 final class MotDePasseActuelTest extends ApiTestCase
 {
     private const ACTUEL = 'mot de passe actuel';
@@ -54,6 +54,7 @@ final class MotDePasseActuelTest extends ApiTestCase
     {
         yield 'mot de passe' => [['plainPassword' => self::NOUVEAU]];
         yield 'email' => [['email' => 'nouveau@dramatoons.test']];
+        yield 'login' => [['login' => 'nouveau-login']];
         yield 'mot de passe, login et email ensemble' => [['plainPassword' => self::NOUVEAU, 'login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']];
     }
 
@@ -123,15 +124,49 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertEmailAddressContains($this->getMailerMessage(), 'To', 'nouveau@dramatoons.test');
     }
 
-    #[TestDox('Changement du login seul, ou email renvoyé tel qu’il est : le mot de passe actuel n’est pas demandé')]
-    public function testLoginSeulSansMotDePasseActuel(): void
+    #[TestDox('Nouveau login avec le bon mot de passe actuel : changé, la session ouverte est coupée, et la connexion se fait avec le nouveau login')]
+    public function testNouveauLoginAccepte(): void
     {
         $compte = $this->compte();
+        $session = $this->connexion('lecteur', self::ACTUEL)->toArray();
 
-        $this->patch($compte, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'email' => 'lecteur@dramatoons.test']);
+        $this->patch($compte, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'currentPassword' => self::ACTUEL]);
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['login' => 'nouveau-login']);
+        $this->client()->request('GET', '/me', ['auth_bearer' => $session['token']]);
+        $this->assertResponseStatusCodeSame(401);
+        $this->assertSame(200, $this->connexion('nouveau-login', self::ACTUEL)->getStatusCode());
+    }
+
+    #[DataProvider('motsDePasseActuelsRefuses')]
+    #[TestDox('Nouveau login, mot de passe actuel $_dataName : refusé, et la session ouverte continue')]
+    public function testLoginRefuseGardeLaSession(?string $motDePasseActuel): void
+    {
+        $compte = $this->compte();
+        $session = $this->connexion('lecteur', self::ACTUEL)->toArray();
+
+        $this->client()->request('PATCH', '/users/'.$compte->getId(), [
+            'json' => ['login' => 'nouveau-login'] + (null === $motDePasseActuel ? [] : ['currentPassword' => $motDePasseActuel]),
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+            'auth_bearer' => $session['token'],
+        ]);
+        $this->assertResponseStatusCodeSame(422);
+
+        $this->client()->request('GET', '/me', ['auth_bearer' => $session['token']]);
+        $this->assertResponseIsSuccessful();
+        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $session['refresh_token']]]);
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Login et email renvoyés tels qu’ils sont : le mot de passe actuel n’est pas demandé')]
+    public function testProfilInchangeSansMotDePasseActuel(): void
+    {
+        $compte = $this->compte();
+
+        $this->patch($compte, '/users/'.$compte->getId(), ['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+
+        $this->assertResponseIsSuccessful();
     }
 
     /**
@@ -142,6 +177,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         foreach (['modérateur' => 'ROLE_MODO', 'administrateur' => 'ROLE_ADMIN'] as $nom => $role) {
             yield $nom.', email' => [$role, ['email' => 'nouveau@dramatoons.test']];
             yield $nom.', mot de passe' => [$role, ['plainPassword' => self::NOUVEAU]];
+            yield $nom.', login' => [$role, ['login' => 'nouveau-login']];
         }
     }
 
@@ -157,6 +193,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), $donnees));
         $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), $donnees + ['currentPassword' => 'faux']));
         $relu = $this->relire($compte);
+        $this->assertSame('lecteur', $relu->getLogin());
         $this->assertSame('lecteur@dramatoons.test', $relu->getEmail());
         $this->assertTrue(password_verify(self::ACTUEL, $relu->getPassword()));
 
@@ -164,16 +201,16 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Un administrateur change l’email d’un autre compte sans mot de passe actuel')]
+    #[TestDox('Un administrateur change le login et l’email d’un autre compte sans mot de passe actuel')]
     public function testAdministrateurSansMotDePasseActuel(): void
     {
         $compte = $this->compte();
         $administrateur = UserFactory::new()->administrateur()->create();
 
-        $this->patch($administrateur, '/users/'.$compte->getId(), ['email' => 'nouveau@dramatoons.test']);
+        $this->patch($administrateur, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
 
         $this->assertResponseIsSuccessful();
-        $this->assertJsonContains(['email' => 'nouveau@dramatoons.test']);
+        $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
     }
 
     #[DataProvider('motsDePasseActuelsRefuses')]
@@ -267,13 +304,26 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertTrue(password_verify(self::ACTUEL, $relu->getPassword()));
     }
 
-    #[TestDox('Un mot de passe actuel absent ou vide ne compte pas : 6 envois refusés (422), puis la connexion et un changement avec le bon mot de passe passent')]
+    #[TestDox('5 mots de passe actuels faux pour changer de login : le 6e essai est refusé (429) même juste')]
+    public function testBlocageSurLeLogin(): void
+    {
+        $compte = $this->compte();
+        for ($i = 0; $i < 5; ++$i) {
+            $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'faux']));
+        }
+
+        $this->assertBloque($this->patch($compte, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'currentPassword' => self::ACTUEL]));
+        $this->assertSame('lecteur', $this->relire($compte)->getLogin());
+    }
+
+    #[TestDox('Un mot de passe actuel absent ou vide ne compte pas : des envois refusés (422) pour l’email, le login et la suppression, puis la connexion et un changement avec le bon mot de passe passent')]
     public function testMotDePasseVideNeComptePas(): void
     {
         $compte = $this->compte();
         for ($i = 0; $i < 3; ++$i) {
             $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), ['email' => 'nouveau@dramatoons.test']));
             $this->assertMotDePasseActuelIncorrect($this->supprimer($compte, $compte, ''));
+            $this->assertMotDePasseActuelIncorrect($this->patch($compte, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'currentPassword' => '']));
         }
 
         $this->assertSame(200, $this->connexion('lecteur', self::ACTUEL)->getStatusCode());

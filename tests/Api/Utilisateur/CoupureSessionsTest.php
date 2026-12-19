@@ -179,7 +179,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $premiere = $this->session($utilisateur);
         $seconde = $this->session($utilisateur);
 
-        $this->patchAvecSession($premiere['token'], $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchAvecSession($premiere['token'], $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         $this->assertSessionCoupee($premiere);
@@ -256,7 +256,7 @@ final class CoupureSessionsTest extends ApiTestCase
             $ancien = $utilisateur->getLogin();
             $session = $this->session($utilisateur);
             if ('changement' === $cas) {
-                $this->patchAvecSession($session['token'], $utilisateur, ['login' => 'nouveau-login-'.$utilisateur->getId()]);
+                $this->patchAvecSession($session['token'], $utilisateur, ['login' => 'nouveau-login-'.$utilisateur->getId(), 'currentPassword' => 'secret']);
             } else {
                 $this->client()->request('POST', '/users/'.$utilisateur->getId().'/suppression', ['auth_bearer' => $session['token'], 'json' => ['currentPassword' => 'secret']]);
                 $this->assertResponseStatusCodeSame(204);
