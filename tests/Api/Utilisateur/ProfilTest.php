@@ -111,11 +111,13 @@ final class ProfilTest extends ApiTestCase
         $autre = UserFactory::createOne();
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin()]);
-        $this->assertResponseStatusCodeSame(422);
+        $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin(), 'currentPassword' => 'ancien']);
+        $this->assertSame(422, $reponse->getStatusCode());
+        $this->assertSame(['login' => 'Ce nom d\'utilisateur est déjà utilisé.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail(), 'currentPassword' => 'ancien']);
-        $this->assertResponseStatusCodeSame(422);
+        $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail(), 'currentPassword' => 'ancien']);
+        $this->assertSame(422, $reponse->getStatusCode());
+        $this->assertSame(['email' => 'Cette adresse email est déjà utilisée.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
     }
 
     #[TestDox('Un utilisateur ne peut changer ni son rôle, ni l’état de son compte, ni la vérification de son email')]
