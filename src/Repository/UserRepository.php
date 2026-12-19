@@ -20,6 +20,8 @@ final class UserRepository extends ServiceEntityRepository implements PasswordUp
     }
 
     // Appelé par Symfony après une connexion réussie, quand le hash a un réglage plus ancien que le réglage actuel
+    // Limite acceptée : deux connexions simultanées avec l'ancien hash écrivent chacune le sien ; l'appareil dont le hash
+    // est écrasé est déconnecté du site à sa requête suivante, une fois
     public function upgradePassword(PasswordAuthenticatedUserInterface $user, string $newHashedPassword): void
     {
         if (!$user instanceof User) {
