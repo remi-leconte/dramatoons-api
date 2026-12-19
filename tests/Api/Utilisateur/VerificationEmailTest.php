@@ -155,9 +155,9 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un changement de login seul n’envoie pas de lien et garde l’email vérifié')]
     public function testChangementDeLoginSeul(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'autre-login']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'autre-login', 'currentPassword' => 'secret']);
 
         $this->assertResponseIsSuccessful();
         $this->assertEmailCount(0);

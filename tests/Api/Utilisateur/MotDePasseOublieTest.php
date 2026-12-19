@@ -192,10 +192,10 @@ final class MotDePasseOublieTest extends ApiTestCase
     #[TestDox('Un changement de login seul garde valables les liens de mot de passe oublié')]
     public function testChangementDeLoginGardeLesLiens(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $jeton = $this->demanderLien($utilisateur->getEmail());
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         $this->assertResponseIsSuccessful();
 
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);

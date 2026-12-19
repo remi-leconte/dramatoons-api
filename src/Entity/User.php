@@ -179,7 +179,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Groups(['user:write', 'user:patch:owner'])]
     private ?string $plainPassword = null;
 
-    /** Exigé pour changer de mot de passe ou d'email (MotDePasseActuelExige), jamais enregistré. */
+    /** Exigé pour changer de mot de passe, d'email ou de login (MotDePasseActuelExige), jamais enregistré. */
     #[Groups(['user:patch:owner'])]
     private ?string $currentPassword = null;
 

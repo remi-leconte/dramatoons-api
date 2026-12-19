@@ -40,7 +40,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $this->connexion('nouveau-login', 'ancien');
@@ -54,7 +54,7 @@ final class ProfilTest extends ApiTestCase
         $session = $this->connexion($utilisateur->getLogin(), 'secret')->toArray();
 
         $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), [
-            'json' => ['login' => 'nouveau-login'],
+            'json' => ['login' => 'nouveau-login', 'currentPassword' => 'secret'],
             'headers' => ['Content-Type' => 'application/merge-patch+json'],
             'auth_bearer' => $session['token'],
         ]);
