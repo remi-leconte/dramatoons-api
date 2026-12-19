@@ -19,7 +19,7 @@ final class SuppressionCompteProcessor implements ProcessorInterface
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
-        // $data est le mot de passe reçu : le compte se relit, géré par Doctrine, pour être supprimé
+        // $data est le SuppressionCompteInput reçu, mot de passe déjà vérifié : le compte se relit, géré par Doctrine, pour être supprimé
         $compte = $this->userRepository->find($uriVariables['id']) ?? throw new NotFoundHttpException();
 
         return $this->userDeleteProcessor->process($compte, $operation, $uriVariables, $context);
