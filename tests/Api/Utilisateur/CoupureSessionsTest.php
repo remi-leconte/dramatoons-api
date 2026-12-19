@@ -67,7 +67,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $premiere = $this->session($utilisateur);
         $seconde = $this->session($utilisateur);
 
-        $this->patchAvecSession($premiere['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe']);
+        $this->patchAvecSession($premiere['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']);
 
         $this->assertSessionCoupee($premiere);
         $this->assertSessionCoupee($seconde);
@@ -77,7 +77,7 @@ final class CoupureSessionsTest extends ApiTestCase
     public function testReconnexionApresCoupure(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
-        $this->patchAvecSession($this->session($utilisateur)['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe']);
+        $this->patchAvecSession($this->session($utilisateur)['token'], $utilisateur, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']);
 
         // Un jeton émis dans la même seconde que la coupure est refusé : la marque n'est précise qu'à la seconde
         sleep(1);
@@ -95,7 +95,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $session = $this->session($utilisateur);
 
-        $this->patchAvecSession($session['token'], $utilisateur, ['email' => 'nouveau@dramatoons.test']);
+        $this->patchAvecSession($session['token'], $utilisateur, ['email' => 'nouveau@dramatoons.test', 'currentPassword' => 'secret']);
 
         $this->assertSessionActive($session);
     }
@@ -226,7 +226,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $premiere = $this->session($utilisateur);
         $seconde = $this->session($utilisateur);
 
-        $this->client()->request('DELETE', '/users/'.$utilisateur->getId(), ['auth_bearer' => $premiere['token']]);
+        $this->client()->request('POST', '/users/'.$utilisateur->getId().'/suppression', ['auth_bearer' => $premiere['token'], 'json' => ['currentPassword' => 'secret']]);
         $this->assertResponseStatusCodeSame(204);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
@@ -258,7 +258,7 @@ final class CoupureSessionsTest extends ApiTestCase
             if ('changement' === $cas) {
                 $this->patchAvecSession($session['token'], $utilisateur, ['login' => 'nouveau-login-'.$utilisateur->getId()]);
             } else {
-                $this->client()->request('DELETE', '/users/'.$utilisateur->getId(), ['auth_bearer' => $session['token']]);
+                $this->client()->request('POST', '/users/'.$utilisateur->getId().'/suppression', ['auth_bearer' => $session['token'], 'json' => ['currentPassword' => 'secret']]);
                 $this->assertResponseStatusCodeSame(204);
             }
             $nouveau = UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);

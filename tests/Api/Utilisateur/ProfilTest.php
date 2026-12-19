@@ -27,7 +27,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create(['roles' => [$role]]);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau mot de passe']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
@@ -70,9 +70,9 @@ final class ProfilTest extends ApiTestCase
     #[TestDox('Le nouveau mot de passe est enregistré haché, jamais en clair')]
     public function testMotDePasseHache(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau mot de passe']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $hash = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword();
@@ -85,7 +85,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => '']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => '', 'currentPassword' => 'ancien']);
 
         $this->assertResponseStatusCodeSame(422);
         $this->connexion($utilisateur->getLogin(), 'ancien');
@@ -109,12 +109,12 @@ final class ProfilTest extends ApiTestCase
     public function testUnicite(): void
     {
         $autre = UserFactory::createOne();
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin()]);
         $this->assertResponseStatusCodeSame(422);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail()]);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail(), 'currentPassword' => 'ancien']);
         $this->assertResponseStatusCodeSame(422);
     }
 
