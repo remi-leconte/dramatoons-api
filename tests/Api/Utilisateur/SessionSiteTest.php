@@ -118,6 +118,7 @@ final class SessionSiteTest extends ApiTestCase
             'id' => $utilisateur->getId(),
             'login' => $utilisateur->getLogin(),
             'roles' => ['ROLE_MODO', 'ROLE_USER'],
+            'verified' => true,
         ]], $reponse->toArray());
 
         $cookies = $reponse->getHeaders()['set-cookie'];

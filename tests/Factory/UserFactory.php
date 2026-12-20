@@ -39,6 +39,11 @@ final class UserFactory extends PersistentObjectFactory
         return $this->with(['roles' => ['ROLE_ADMIN']]);
     }
 
+    public function emailNonValide(): self
+    {
+        return $this->with(['verified' => false]);
+    }
+
     public function avecMotDePasse(string $motDePasse): self
     {
         // Coût minimal : le hasheur « auto » de Symfony vérifie n'importe quel hash bcrypt

@@ -4,6 +4,7 @@ namespace App\Serializer;
 
 use ApiPlatform\State\SerializerContextBuilderInterface;
 use App\Entity\User;
+use App\Security\EmailValideVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
@@ -25,7 +26,7 @@ final class UserContextBuilder implements SerializerContextBuilderInterface
             $currentUser = $this->security->getUser();
 
             // Seulement en complément de webtoon:write : une autre écriture d'un webtoon (couverture) ne doit pas toucher à publish
-            if ($this->security->isGranted('ROLE_MODO') && \in_array('webtoon:write', (array) $context['groups'], true)) {
+            if ($this->security->isGranted(EmailValideVoter::MODO) && \in_array('webtoon:write', (array) $context['groups'], true)) {
                 $this->addGroupIfMissing($context, 'webtoon:write:modo'); // publish
             }
 
@@ -33,7 +34,7 @@ final class UserContextBuilder implements SerializerContextBuilderInterface
 
             // user:read:owner contient des champs que personne ne doit écrire (roles, verified, lastLogin…) :
             // il ne sert qu'en lecture, et chaque profil a son propre groupe d'écriture
-            if ($this->security->isGranted('ROLE_ADMIN')) {
+            if ($this->security->isGranted(EmailValideVoter::ADMIN)) {
                 if ($normalization) {
                     $this->addGroupIfMissing($context, 'user:read:owner');
                 } elseif ($targetUser instanceof User) {

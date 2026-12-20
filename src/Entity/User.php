@@ -50,7 +50,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
     operations: [
         new GetCollection(
             normalizationContext: ['groups' => ['user:read']],
-            security: "is_granted('ROLE_ADMIN')",
+            security: "is_granted('ADMIN_EMAIL_VALIDE')",
             parameters: [
                 'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'login' => new QueryParameter(filter: new PartialSearchFilter()),
@@ -73,13 +73,13 @@ use Symfony\Component\Security\Core\User\UserInterface;
         new Patch(
             denormalizationContext: ['groups' => []],
             normalizationContext: ['groups' => ['user:read']],
-            security: "is_granted('ROLE_ADMIN') or object == user",
+            security: "is_granted('ADMIN_EMAIL_VALIDE') or object == user",
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
             processor: UserProcessor::class
         ),
         new Delete(
             // Son propre compte se supprime avec le mot de passe actuel, par /users/{id}/suppression
-            security: "is_granted('ROLE_ADMIN') and object != user",
+            security: "is_granted('ADMIN_EMAIL_VALIDE') and object != user",
             securityMessage: "Pour supprimer votre propre compte, passez par votre profil. Seul un administrateur peut supprimer le compte d'un autre.",
             processor: UserDeleteProcessor::class
         ),

@@ -35,5 +35,7 @@ final class Me
         /** @var list<string> */
         #[Groups(['user:read'])]
         public readonly array $roles,
+        #[Groups(['user:read'])]
+        public readonly bool $verified,
     ) {}
 }

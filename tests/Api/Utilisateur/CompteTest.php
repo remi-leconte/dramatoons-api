@@ -175,7 +175,7 @@ final class CompteTest extends ApiTestCase
         $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
     }
 
-    #[TestDox('Un email non vérifié n’empêche ni de se connecter ni d’utiliser le site')]
+    #[TestDox('Un email non vérifié n’empêche pas de se connecter ni de lire ses listes (le reste : EmailNonValideTest)')]
     public function testEmailNonVerifie(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'verified' => false]);
@@ -184,8 +184,6 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
 
         $this->listing($utilisateur, 'catalogue');
-        $this->post($utilisateur, '/webtoons', ['title' => ['title' => 'Mon webtoon'], 'status' => 'ongoing']);
-        $this->assertResponseStatusCodeSame(201);
 
         $this->client($utilisateur)->request('GET', '/me');
         $this->assertResponseIsSuccessful();
