@@ -23,7 +23,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ApiResource(
     operations: [
         new GetCollection(
-            security: "is_granted('ROLE_MODO')",
+            security: "is_granted('MODO_EMAIL_VALIDE')",
             parameters: [
                 'id' => new QueryParameter(filter: new ExactFilter(), nativeType: new BuiltinType(TypeIdentifier::INT)),
                 'title' => new QueryParameter(filter: new PartialSearchFilter()),

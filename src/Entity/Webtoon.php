@@ -43,9 +43,9 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
                 'mode' => new QueryParameter(
                     schema: ['type' => 'string', 'enum' => WebtoonProvider::MODES],
                     required: true,
-                    description: 'Liste demandée : bibliotheque (suivis et webtoons dépubliés créés), catalogue et search (publiés), ext (comme bibliotheque, pour l\'extension), admin (tous ; modérateurs seulement, 403 sinon).',
-                    security: "mode != 'admin' or is_granted('ROLE_MODO')",
-                    securityMessage: "L'administration est réservée aux modérateurs."
+                    description: 'Liste demandée : bibliotheque (suivis et webtoons dépubliés créés), catalogue et search (publiés), ext (comme bibliotheque, pour l\'extension), admin (tous ; modérateurs dont l\'email est validé seulement, 403 sinon).',
+                    security: "mode != 'admin' or is_granted('MODO_EMAIL_VALIDE')",
+                    securityMessage: "L'administration est réservée aux modérateurs dont l'email est validé."
                 ),
                 'title' => new QueryParameter(
                     schema: ['type' => 'string'],
@@ -89,7 +89,8 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
             normalizationContext: ['groups' => ['webtoon:read']],
             security: "is_granted('WEBTOON_VIEW', object)"),
         new Post(
-            security: "is_granted('ROLE_USER')",
+            security: "is_granted('EMAIL_VALIDE')",
+            securityMessage: "Validez votre adresse email pour créer un webtoon.",
             denormalizationContext: ['groups' => ['webtoon:write']],
             normalizationContext: ['groups' => ['webtoon:read']],
             // Un titre existant envoyé par IRI serait détaché de son webtoon par WebtoonProcessor

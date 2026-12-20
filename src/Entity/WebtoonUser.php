@@ -31,14 +31,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ApiResource(
     operations: [
         new GetCollection(
-            security: "is_granted('ROLE_MODO')",
+            security: "is_granted('MODO_EMAIL_VALIDE')",
             parameters: [
                 'reader' => new QueryParameter(filter: new IriFilter()),
                 'webtoon' => new QueryParameter(filter: new IriFilter()),
             ]
         ),
         new Get(
-            security: "object.getReader() == user or is_granted('ROLE_MODO')",
+            security: "object.getReader() == user or is_granted('MODO_EMAIL_VALIDE')",
             securityMessage: "Ce suivi ne vous appartient pas."
         ),
         new Post(
