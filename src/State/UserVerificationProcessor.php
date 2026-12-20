@@ -35,7 +35,8 @@ final class UserVerificationProcessor implements ProcessorInterface
         // en 404 comme un autre lien invalide
         $user = $this->userRepository->find($request->query->getInt('id'));
 
-        if (!$user) {
+        // Sans adresse, aucun lien n'est valable : celui envoyé à l'adresse retirée non plus
+        if (!$user || null === $user->getEmail()) {
             throw new NotFoundHttpException('Ce lien de vérification est invalide.');
         }
 
