@@ -29,7 +29,7 @@ final class MeProvider implements ProviderInterface
 
         return new Me(
             id: (int) $user->getId(),
-            email: (string) $user->getEmail(),
+            email: $user->getEmail(),
             total: $this->webtoonRepository->countLibrary($user),
             username: $user->getUserIdentifier(),
             roles: array_values($user->getRoles()),

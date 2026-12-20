@@ -4,7 +4,6 @@ namespace App\Service;
 
 use App\State\UserVerificationProcessor;
 use App\Entity\User;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use Symfony\Component\Mime\Address;
@@ -15,7 +14,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class UserMailer
 {
     public function __construct(
-        private EntityManagerInterface $em,
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
         #[Autowire(env: 'FRONTEND_URL')]
@@ -24,17 +22,14 @@ final class UserMailer
 
     public function sendVerificationEmail(User $user): void
     {
-        $user->setVerified(false);
-        $this->em->flush();
-
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
         // Limite : verify-email-bundle 1.18 appelle UriSigner::sign() sans expiration, déprécié en Symfony 8.2 ; cela cassera
         // en Symfony 9 si le bundle n'est pas corrigé d'ici là
-        $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $user->getEmail(), ['id' => $user->getId()]);
+        $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresse($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
             ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
-            ->to($user->getEmail())
+            ->to($this->adresse($user))
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
             ->context([
@@ -49,7 +44,7 @@ final class UserMailer
     {
         $email = (new TemplatedEmail())
             ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
-            ->to($user->getEmail())
+            ->to($this->adresse($user))
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
             ->context([
@@ -58,5 +53,10 @@ final class UserMailer
             ]);
 
         $this->mailer->send($email);
+    }
+
+    private function adresse(User $user): string
+    {
+        return $user->getEmail() ?? throw new \LogicException('Aucun mail ne s\'envoie à un compte sans adresse.');
     }
 }

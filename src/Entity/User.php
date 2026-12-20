@@ -14,6 +14,7 @@ use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\EmailExige;
 use App\Validator\MotDePasseActuelExige;
 use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
@@ -41,6 +42,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\HasLifecycleCallbacks]
 #[MotDePasseActuelExige]
+#[EmailExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.")]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
@@ -141,7 +143,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte, 400 s\'il a expiré.'
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte (compte sans adresse compris), 400 s\'il a expiré.'
             )
         )
     ]
@@ -157,8 +159,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Groups(['user:read:owner', 'webtoon:read'])]
     private ?int $id = null;
 
-    #[ORM\Column(length: 180)]
-    #[Assert\NotBlank(message: "L'email est obligatoire.")]
+    #[ORM\Column(length: 180, nullable: true, unique: true)]
     #[Assert\Email(message: "L'adresse email n'est pas valide.")]
     #[Groups(['user:read:owner', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
     private ?string $email = null;
@@ -304,9 +305,10 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
         return $this->email;
     }
 
-    public function setEmail(string $email): static
+    public function setEmail(?string $email): static
     {
-        $this->email = $email;
+        // Un champ vidé vaut « aucune adresse » : l'index unique refuserait sinon un second compte vide
+        $this->email = null === $email || '' === trim($email) ? null : $email;
 
         return $this;
     }
