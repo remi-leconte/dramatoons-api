@@ -19,7 +19,7 @@ final class CompteTest extends ApiTestCase
      */
     private function inscription(array $donnees): ResponseInterface
     {
-        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret']);
+        return $this->post(null, '/users', $donnees + ['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'mon secret de lecture']);
     }
 
     private function utilisateur(string $login): ?User
@@ -61,7 +61,7 @@ final class CompteTest extends ApiTestCase
     public function testInscriptionParUnAdministrateur(): void
     {
         $this->post(UserFactory::new()->administrateur()->create(), '/users', [
-            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'secret',
+            'login' => 'nouveau', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'mon secret de lecture',
             'roles' => ['ROLE_ADMIN'], 'publish' => false, 'verified' => true,
         ]);
 
@@ -97,9 +97,9 @@ final class CompteTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(201);
         $hash = $this->utilisateur('nouveau')->getPassword();
-        $this->assertNotSame('secret', $hash);
-        $this->assertTrue(password_verify('secret', $hash));
-        $this->connexion('nouveau', 'secret');
+        $this->assertNotSame('mon secret de lecture', $hash);
+        $this->assertTrue(password_verify('mon secret de lecture', $hash));
+        $this->connexion('nouveau', 'mon secret de lecture');
         $this->assertResponseIsSuccessful();
     }
 
@@ -175,7 +175,7 @@ final class CompteTest extends ApiTestCase
         $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
     }
 
-    #[TestDox('Un email non vérifié n’empêche ni de se connecter ni d’utiliser le site')]
+    #[TestDox('Un email non vérifié n’empêche pas de se connecter ni de lire ses listes (le reste : EmailNonValideTest)')]
     public function testEmailNonVerifie(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'verified' => false]);
@@ -184,8 +184,6 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
 
         $this->listing($utilisateur, 'catalogue');
-        $this->post($utilisateur, '/webtoons', ['title' => ['title' => 'Mon webtoon'], 'status' => 'ongoing']);
-        $this->assertResponseStatusCodeSame(201);
 
         $this->client($utilisateur)->request('GET', '/me');
         $this->assertResponseIsSuccessful();

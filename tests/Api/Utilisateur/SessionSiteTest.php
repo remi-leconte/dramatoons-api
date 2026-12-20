@@ -118,6 +118,7 @@ final class SessionSiteTest extends ApiTestCase
             'id' => $utilisateur->getId(),
             'login' => $utilisateur->getLogin(),
             'roles' => ['ROLE_MODO', 'ROLE_USER'],
+            'verified' => true,
         ]], $reponse->toArray());
 
         $cookies = $reponse->getHeaders()['set-cookie'];
@@ -220,14 +221,14 @@ final class SessionSiteTest extends ApiTestCase
         $second = $this->navigateurConnecte($utilisateur);
         $rouverts = [$this->sansSession($premier), $this->sansSession($second)];
 
-        $this->patchSite($premier, $utilisateur, ['plainPassword' => 'nouveau']);
+        $this->patchSite($premier, $utilisateur, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']);
 
         foreach ([$premier, $second, ...$rouverts] as $navigateur) {
             $this->assertDeconnecte($navigateur);
         }
 
         $navigateur = $this->navigateur();
-        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'nouveau')->getStatusCode());
+        $this->assertSame(200, $this->connexionSite($navigateur, $utilisateur->getLogin(), 'nouveau mot de passe')->getStatusCode());
         $this->assertConnecte($navigateur);
     }
 
@@ -237,7 +238,7 @@ final class SessionSiteTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $navigateur = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($navigateur);
-        $this->assertSame(200, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau'])->getStatusCode());
+        $this->assertSame(200, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret'])->getStatusCode());
 
         $this->assertDeconnecte($rouvert);
         $this->assertDeconnecte($navigateur);
@@ -247,7 +248,7 @@ final class SessionSiteTest extends ApiTestCase
         $rouvert = $this->sansSession($navigateur);
         $this->post(null, '/users/forgot-password', ['email' => $autre->getEmail()]);
         $jeton = $this->jetonDuMail('/reset-password', $autre->getEmail());
-        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau'])->getStatusCode());
+        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe'])->getStatusCode());
 
         $this->assertDeconnecte($rouvert);
         $this->assertDeconnecte($navigateur);
@@ -263,7 +264,7 @@ final class SessionSiteTest extends ApiTestCase
 
         $ancien = $utilisateur->getLogin();
         $intact = $this->sansSession($second);
-        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
 
         foreach ([$premier, $second, ...$rouverts] as $navigateur) {
             $this->assertDeconnecte($navigateur);
@@ -283,7 +284,7 @@ final class SessionSiteTest extends ApiTestCase
         $second = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($second);
 
-        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($premier, $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         foreach ([$premier, $second, $rouvert] as $navigateur) {
@@ -335,7 +336,7 @@ final class SessionSiteTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $ancien = $utilisateur->getLogin();
-        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login']);
+        $this->patchSite($this->navigateurConnecte($utilisateur), $utilisateur, ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         $navigateur = $this->navigateur();
@@ -352,7 +353,7 @@ final class SessionSiteTest extends ApiTestCase
         $autre = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($autre);
 
-        $this->assertSame(204, $navigateur->request('DELETE', '/users/'.$utilisateur->getId())->getStatusCode());
+        $this->assertSame(204, $navigateur->request('POST', '/users/'.$utilisateur->getId().'/suppression', ['json' => ['currentPassword' => 'secret']])->getStatusCode());
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => $ancien]);
 
         foreach ([$navigateur, $autre, $rouvert] as $client) {
@@ -396,7 +397,7 @@ final class SessionSiteTest extends ApiTestCase
         $navigateur = $this->navigateurConnecte($utilisateur);
         $rouvert = $this->sansSession($navigateur);
 
-        $this->assertSame(204, $navigateur->request('DELETE', '/users/'.$utilisateur->getId())->getStatusCode());
+        $this->assertSame(204, $navigateur->request('POST', '/users/'.$utilisateur->getId().'/suppression', ['json' => ['currentPassword' => 'secret']])->getStatusCode());
 
         $this->assertDeconnecte($navigateur);
         $this->assertDeconnecte($rouvert);
@@ -490,7 +491,7 @@ final class SessionSiteTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $navigateur = $this->navigateurConnecte($utilisateur);
 
-        $this->patchSite($navigateur, $utilisateur, ['email' => 'nouveau@dramatoons.test']);
+        $this->patchSite($navigateur, $utilisateur, ['email' => 'nouveau@dramatoons.test', 'currentPassword' => 'secret']);
 
         $this->assertConnecte($navigateur);
         $this->assertConnecte($this->sansSession($navigateur));
@@ -539,15 +540,15 @@ final class SessionSiteTest extends ApiTestCase
         // Formulaire multipart : le navigateur l'envoie sans requête préalable, le CORS ne l'arrête pas
         $reponse = $navigateur->request('POST', '/webtoons/'.$webtoon->getId().'/cover', ['headers' => $sousDomaine + ['Content-Type' => 'multipart/form-data']]);
         $this->assertSame(403, $reponse->getStatusCode());
-        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'pirate@dramatoons.test', 'currentPassword' => 'secret'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(403, $reponse->getStatusCode());
         $this->assertSame(403, $this->navigateur()->request('POST', '/session/login', ['json' => ['login' => $utilisateur->getLogin(), 'password' => 'secret'], 'headers' => $sousDomaine])->getStatusCode());
 
-        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'site@dramatoons.test'], 'headers' => ['Origin' => 'http://localhost:5173', 'Content-Type' => 'application/merge-patch+json']]);
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), ['json' => ['email' => 'site@dramatoons.test', 'currentPassword' => 'secret'], 'headers' => ['Origin' => 'http://localhost:5173', 'Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(200, $reponse->getStatusCode());
 
         $jeton = $this->connexion($utilisateur->getLogin(), 'secret')->toArray()['token'];
-        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
+        $reponse = $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), ['auth_bearer' => $jeton, 'json' => ['email' => 'extension@dramatoons.test', 'currentPassword' => 'secret'], 'headers' => $sousDomaine + ['Content-Type' => 'application/merge-patch+json']]);
         $this->assertSame(200, $reponse->getStatusCode());
     }
 

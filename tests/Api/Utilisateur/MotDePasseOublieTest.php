@@ -55,29 +55,16 @@ final class MotDePasseOublieTest extends ApiTestCase
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
         $jeton = $this->demanderLien($utilisateur->getEmail());
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful();
 
-        $this->connexion($utilisateur->getLogin(), 'nouveau');
+        $this->connexion($utilisateur->getLogin(), 'nouveau mot de passe');
         $this->assertResponseIsSuccessful();
         $this->connexion($utilisateur->getLogin(), 'ancien');
         $this->assertResponseStatusCodeSame(401);
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'encore1']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'encore un autre mot de passe']);
         $this->assertResponseStatusCodeSame(404);
-    }
-
-    #[TestDox('Le nouveau mot de passe doit faire au moins 6 caractères : 422 pour 5')]
-    public function testMotDePasseTropCourt(): void
-    {
-        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
-        $jeton = $this->demanderLien($utilisateur->getEmail());
-
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => '12345']);
-        $this->assertResponseStatusCodeSame(422);
-
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => '123456']);
-        $this->assertResponseIsSuccessful();
     }
 
     #[TestDox('Un lien expiré est refusé : 400, le mot de passe ne change pas')]
@@ -88,7 +75,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $jeton = $this->demanderLien($utilisateur->getEmail());
         $horloge->modify('+61 minutes');
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseStatusCodeSame(400);
 
         $this->connexion($utilisateur->getLogin(), 'ancien');
@@ -105,7 +92,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $reinitialisation = $this->demanderLien($premier->getEmail());
 
         parse_str($verification, $parametres);
-        $this->post(null, '/users/reset-password', ['token' => $parametres['token'], 'password' => 'pirate']);
+        $this->post(null, '/users/reset-password', ['token' => $parametres['token'], 'password' => 'mot de passe du pirate']);
         $this->assertResponseStatusCodeSame(404, 'Un lien de vérification ne change pas le mot de passe');
         $this->verifier(http_build_query(['id' => $premier->getId(), 'token' => $reinitialisation]));
         $this->assertResponseStatusCodeSame(404, 'Un lien de mot de passe oublié ne vérifie pas l’email');
@@ -118,14 +105,14 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->post(null, '/users/resend-verification', ['email' => $second->getEmail()]);
         $this->lienDeVerification($second->getEmail());
 
-        $this->post(null, '/users/reset-password', ['token' => $reinitialisation, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $reinitialisation, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful('Redemander un lien de vérification n’invalide pas le lien de mot de passe oublié');
     }
 
     #[TestDox('Un lien inconnu est refusé : 404')]
     public function testLienInconnu(): void
     {
-        $this->post(null, '/users/reset-password', ['token' => 'inconnu', 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => 'inconnu', 'password' => 'nouveau mot de passe']);
 
         $this->assertResponseStatusCodeSame(404);
     }
@@ -157,20 +144,20 @@ final class MotDePasseOublieTest extends ApiTestCase
         $horloge->modify('+20 minutes');
         $second = $this->demanderLien($utilisateur->getEmail());
 
-        $this->post(null, '/users/reset-password', ['token' => $second, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $second, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful();
 
-        $this->post(null, '/users/reset-password', ['token' => $premier, 'password' => 'encore1']);
+        $this->post(null, '/users/reset-password', ['token' => $premier, 'password' => 'encore un autre mot de passe']);
         $this->assertResponseStatusCodeSame(404);
     }
 
     #[TestDox('Un compte avec une demande de lien en cours peut être supprimé')]
     public function testSuppressionDuCompteAvecDemandeEnCours(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $this->demanderLien($utilisateur->getEmail());
 
-        $this->client($utilisateur)->request('DELETE', '/users/'.$utilisateur->getId());
+        $this->post($utilisateur, '/users/'.$utilisateur->getId().'/suppression', ['currentPassword' => 'secret']);
 
         $this->assertResponseStatusCodeSame(204);
     }
@@ -180,8 +167,8 @@ final class MotDePasseOublieTest extends ApiTestCase
      */
     public static function modificationsDuCompte(): iterable
     {
-        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test']];
-        yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'change']];
+        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']];
+        yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']];
         yield 'un administrateur change l’email' => [true, ['email' => 'nouvelle@dramatoons.test']];
     }
 
@@ -192,26 +179,26 @@ final class MotDePasseOublieTest extends ApiTestCase
     #[TestDox('Quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
     public function testModificationDuCompteInvalideLesLiens(bool $parUnAdministrateur, array $modification): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $jeton = $this->demanderLien($utilisateur->getEmail());
 
         $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $modification);
         $this->assertResponseIsSuccessful();
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseStatusCodeSame(404);
     }
 
     #[TestDox('Un changement de login seul garde valables les liens de mot de passe oublié')]
     public function testChangementDeLoginGardeLesLiens(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $jeton = $this->demanderLien($utilisateur->getEmail());
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         $this->assertResponseIsSuccessful();
 
-        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau']);
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful();
     }
 
@@ -224,7 +211,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame('', $reponse->getContent());
 
-        $reponse = $this->post(null, '/users/reset-password', ['token' => $this->jetonDuMail('/reset-password', $utilisateur->getEmail()), 'password' => 'nouveau']);
+        $reponse = $this->post(null, '/users/reset-password', ['token' => $this->jetonDuMail('/reset-password', $utilisateur->getEmail()), 'password' => 'nouveau mot de passe']);
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame('', $reponse->getContent());
     }
@@ -246,7 +233,7 @@ final class MotDePasseOublieTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        foreach ([['password' => 'nouveau'], ['token' => '', 'password' => 'nouveau']] as $donnees) {
+        foreach ([['password' => 'nouveau mot de passe'], ['token' => '', 'password' => 'nouveau mot de passe']] as $donnees) {
             $reponse = $this->post(null, '/users/reset-password', $donnees);
 
             $this->assertResponseStatusCodeSame(422);

@@ -8,7 +8,9 @@ use App\Entity\User;
 use App\Repository\ResetPasswordRequestRepository;
 use App\Security\CoupureSessions;
 use App\Service\UserMailer;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class UserProcessor implements ProcessorInterface
@@ -48,14 +50,22 @@ final class UserProcessor implements ProcessorInterface
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
-        // On prépare le drapeau avant la persistance
-        $shouldSendEmail = $isNew || $emailChanged;
+        // Ici et non à l'envoi du lien : une adresse retirée n'en reçoit aucun, et le compte ne doit pas rester validé
+        if ($isNew || $emailChanged) {
+            $data->setVerified(false);
+        }
 
         // On persiste en BDD via le processeur d'API Platform
-        $result = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+        try {
+            $result = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
+        } catch (UniqueConstraintViolationException $exception) {
+            // Deux requêtes simultanées passent toutes deux UniqueEntity, et l'index refuse la seconde.
+            // Le message de la base, qui cite la requête, ne doit pas partir dans la réponse
+            throw new ConflictHttpException('Ce login ou cet email vient d’être pris par un autre compte.', $exception);
+        }
 
         // Si la BDD a accepté l'entité, on délègue l'envoi et la génération des tokens au service
-        if ($shouldSendEmail) {
+        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
             $this->userMailer->sendVerificationEmail($data);
         }
 

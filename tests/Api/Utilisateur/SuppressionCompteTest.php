@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
-#[TestDox('Suppression d’un compte (DELETE /users/{id}) et compte « Utilisateur supprimé »')]
+#[TestDox('Suppression d’un compte (le sien avec son mot de passe actuel, celui d’un autre par DELETE /users/{id}) et compte « Utilisateur supprimé »')]
 final class SuppressionCompteTest extends ApiTestCase
 {
     private User $utilisateurSupprime;
@@ -28,6 +28,13 @@ final class SuppressionCompteTest extends ApiTestCase
 
     private function supprimer(?User $par, User $compte): void
     {
+        // Son propre compte se supprime avec son mot de passe actuel
+        if (null !== $par && $par->getId() === $compte->getId()) {
+            $this->post($par, '/users/'.$compte->getId().'/suppression', ['currentPassword' => 'secret']);
+
+            return;
+        }
+
         $this->client($par)->request('DELETE', '/users/'.$compte->getId());
     }
 
@@ -44,7 +51,7 @@ final class SuppressionCompteTest extends ApiTestCase
     #[TestDox('Compte supprimé par $_dataName : ses suivis sont supprimés, ses webtoons dépubliés que personne d’autre ne suit aussi, les autres sont attribués à « Utilisateur supprimé »')]
     public function testSuppression(string $qui): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $autre = UserFactory::createOne();
 
         $suiviDUnWebtoonPublic = WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => WebtoonFactory::new()->publie()]);
@@ -78,7 +85,7 @@ final class SuppressionCompteTest extends ApiTestCase
     #[TestDox('Les webtoons attribués à « Utilisateur supprimé » restent visibles de leurs lecteurs')]
     public function testWebtoonAttribueResteVisible(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $suivi = WebtoonUserFactory::createOne(['webtoon' => WebtoonFactory::new(['creator' => $utilisateur])]);
 
         $this->supprimer($utilisateur, $utilisateur);
@@ -130,7 +137,7 @@ final class SuppressionCompteTest extends ApiTestCase
     #[TestDox('Compte supprimé : ses notes retirées changent aussitôt l’ordre du tri par note chez les autres utilisateurs')]
     public function testSuppressionChangeLeTriParNote(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $noteCinq = WebtoonFactory::new()->publie()->create();
         $noteSix = WebtoonFactory::new()->publie()->create();
         WebtoonUserFactory::createOne(['webtoon' => $noteCinq, 'rate' => 5]);
@@ -149,7 +156,7 @@ final class SuppressionCompteTest extends ApiTestCase
     #[TestDox('Compte supprimé : le cache de ses listings est vidé, même si ses suivis n’ont pas de note')]
     public function testSuppressionVideLeCacheDuLecteur(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         WebtoonUserFactory::createOne(['reader' => $utilisateur, 'webtoon' => WebtoonFactory::new()->publie(), 'state' => 'reading', 'rate' => null]);
         $tag = 'user_'.$utilisateur->getId();
         // Clé unique : le cache Redis de test n'est vidé qu'au lancement de composer test

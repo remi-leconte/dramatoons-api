@@ -36,7 +36,8 @@ final class WebtoonVoter extends Voter
             return false;
         }
 
-        if ($this->accessDecisionManager->decide($token, ['ROLE_MODO'])) {
+        // Sans email validé, un modérateur n'a que les droits d'un lecteur
+        if ($this->accessDecisionManager->decide($token, [EmailValideVoter::MODO])) {
             return true;
         }
 
@@ -46,6 +47,6 @@ final class WebtoonVoter extends Voter
             return $subject->isPublish() || $isCreator || $subject->isFollowedBy($user);
         }
 
-        return $subject->isEditableByCreator($user);
+        return true === $user->isVerified() && $subject->isEditableByCreator($user);
     }
 }

@@ -27,11 +27,11 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create(['roles' => [$role]]);
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
-        $this->connexion('nouveau-login', 'nouveau');
+        $this->connexion('nouveau-login', 'nouveau mot de passe');
         $this->assertResponseIsSuccessful();
     }
 
@@ -40,7 +40,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $this->connexion('nouveau-login', 'ancien');
@@ -54,7 +54,7 @@ final class ProfilTest extends ApiTestCase
         $session = $this->connexion($utilisateur->getLogin(), 'secret')->toArray();
 
         $this->client()->request('PATCH', '/users/'.$utilisateur->getId(), [
-            'json' => ['login' => 'nouveau-login'],
+            'json' => ['login' => 'nouveau-login', 'currentPassword' => 'secret'],
             'headers' => ['Content-Type' => 'application/merge-patch+json'],
             'auth_bearer' => $session['token'],
         ]);
@@ -70,14 +70,14 @@ final class ProfilTest extends ApiTestCase
     #[TestDox('Le nouveau mot de passe est enregistré haché, jamais en clair')]
     public function testMotDePasseHache(): void
     {
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
         $hash = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword();
-        $this->assertNotSame('nouveau', $hash);
-        $this->assertTrue(password_verify('nouveau', $hash));
+        $this->assertNotSame('nouveau mot de passe', $hash);
+        $this->assertTrue(password_verify('nouveau mot de passe', $hash));
     }
 
     #[TestDox('Un mot de passe vide est refusé : 422, et l’ancien reste valable')]
@@ -85,7 +85,7 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => '']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => '', 'currentPassword' => 'ancien']);
 
         $this->assertResponseStatusCodeSame(422);
         $this->connexion($utilisateur->getLogin(), 'ancien');
@@ -97,25 +97,27 @@ final class ProfilTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['password' => 'nouveau']);
+        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['password' => 'nouveau mot de passe']);
 
         $this->assertResponseIsSuccessful();
         $this->connexion($utilisateur->getLogin(), 'ancien');
         $this->assertResponseIsSuccessful();
-        $this->assertNotSame('nouveau', static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword());
+        $this->assertNotSame('nouveau mot de passe', static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword());
     }
 
     #[TestDox('Le login et l’email restent uniques à la modification : 422')]
     public function testUnicite(): void
     {
         $autre = UserFactory::createOne();
-        $utilisateur = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin()]);
-        $this->assertResponseStatusCodeSame(422);
+        $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin(), 'currentPassword' => 'ancien']);
+        $this->assertSame(422, $reponse->getStatusCode());
+        $this->assertSame(['login' => 'Ce nom d\'utilisateur est déjà utilisé.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
 
-        $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail()]);
-        $this->assertResponseStatusCodeSame(422);
+        $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail(), 'currentPassword' => 'ancien']);
+        $this->assertSame(422, $reponse->getStatusCode());
+        $this->assertSame(['email' => 'Cette adresse email est déjà utilisée.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
     }
 
     #[TestDox('Un utilisateur ne peut changer ni son rôle, ni l’état de son compte, ni la vérification de son email')]
