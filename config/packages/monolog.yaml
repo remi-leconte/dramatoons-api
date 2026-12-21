@@ -25,6 +25,8 @@ when@test:
                 type: stream
                 path: php://stderr
                 level: critical
+                # Un mail abandonné après ses essais est écrit en critical : les tests de panne le provoquent exprès
+                channels: ["!messenger"]
             securite:
                 type: test
                 level: warning

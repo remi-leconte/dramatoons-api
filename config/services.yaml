@@ -25,3 +25,9 @@ services:
 when@test:
     services:
         App\Tests\BaseDesFuitesSimulee: ~
+        App\Tests\ServeurMailsSimule:
+            decorates: mailer.transports
+            arguments: ['@.inner']
+        App\Tests\MiseEnFileSimulee:
+            decorates: mailer.mailer
+            arguments: ['@.inner']

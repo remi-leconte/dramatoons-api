@@ -88,7 +88,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->assertNotNull($compte);
         $this->assertNull($compte->getEmail());
         $this->assertFalse($compte->isVerified());
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $this->assertSame(200, $this->connexion('nouveau', self::MOT_DE_PASSE)->getStatusCode());
     }
 
@@ -115,7 +115,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $relu = $this->relire($compte->getId());
         $this->assertNull($relu->getEmail());
         $this->assertFalse($relu->isVerified());
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $this->post($relu, '/webtoons', ['title' => ['title' => 'Refusé'], 'status' => 'ongoing']);
         $this->assertResponseStatusCodeSame(403);
         $this->assertSame(0, WebtoonFactory::repository()->count([]));
@@ -158,7 +158,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $relu = $this->relire($compte->getId());
         $this->assertNull($relu->getEmail());
         $this->assertFalse($relu->isVerified());
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('Un administrateur ne retire pas son propre email par l’administration, sans son mot de passe actuel : 422 sur le mot de passe actuel seulement (le site renvoie alors au profil), adresse et validation gardées')]
@@ -216,7 +216,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(204);
         $this->post(null, '/users/resend-verification', ['email' => 'retire@dramatoons.test']);
         $this->assertResponseStatusCodeSame(204);
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('Un email déjà pris, même écrit autrement en majuscules, est refusé à l’inscription : 422 « Cette adresse email est déjà utilisée. », un seul compte avec cette adresse')]
@@ -361,7 +361,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $violations = array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath');
         $this->assertSame('Le mot de passe actuel est incorrect.', $violations['currentPassword'] ?? null);
         $this->assertNull($this->relire($compte->getId())->getEmail());
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('Un administrateur change le rôle d’un compte sans email, puis le désactive : accepté, toujours sans email')]
@@ -410,7 +410,7 @@ final class CompteSansEmailTest extends ApiTestCase
             } catch (\LogicException) {
             }
         }
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('GET /me d’un compte sans email : pas d’email dans la réponse, non vérifié')]
