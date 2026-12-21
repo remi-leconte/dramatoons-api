@@ -5,6 +5,7 @@ namespace App\Tests\Api\Utilisateur;
 use App\Entity\ResetPasswordRequest;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use App\Tests\ServeurMailsSimule;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -28,7 +29,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $utilisateur = UserFactory::createOne(['login' => 'lecteur']);
 
         $this->demanderLien($utilisateur->getEmail());
-        $mail = $this->getMailerMessage();
+        $mail = $this->mailEnvoye();
         $this->assertEmailHtmlBodyContains($mail, 'Bonjour lecteur,');
         $this->assertEmailHtmlBodyContains($mail, 'Si vous n\'avez pas demandé à changer votre mot de passe, ignorez cet email.');
 
@@ -40,10 +41,10 @@ final class MotDePasseOublieTest extends ApiTestCase
     public function testEmailInconnu(): void
     {
         $connu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => UserFactory::createOne()->getEmail()]));
-        $this->assertEmailCount(1);
+        $this->assertCount(1, $this->mailsEnvoyes());
 
         $inconnu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'inconnu@dramatoons.test']));
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
 
         $this->assertResponseIsSuccessful();
         $this->assertSame($connu, $inconnu);
@@ -123,12 +124,12 @@ final class MotDePasseOublieTest extends ApiTestCase
         $email = UserFactory::createOne()->getEmail();
         $horloge = self::mockTime();
         $premiere = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => $email]));
-        $this->assertEmailCount(1);
+        $this->assertCount(1, $this->mailsEnvoyes());
 
         $horloge->modify('+19 minutes');
         $seconde = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => $email]));
         $this->assertResponseIsSuccessful();
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $this->assertSame($premiere, $seconde);
 
         $horloge->modify('+1 minute');
@@ -189,6 +190,25 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
+    /**
+     * @param array<string, mixed> $modification
+     */
+    #[DataProvider('changementsAvecEmail')]
+    #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
+    public function testPanneDesMailsInvalideLesLiens(bool $parUnAdministrateur, array $modification, bool $extensionCoupee): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $jeton = $this->demanderLien($utilisateur->getEmail());
+        ServeurMailsSimule::panne();
+
+        $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $parUnAdministrateur ? $modification : $modification + ['currentPassword' => 'secret']);
+        $this->assertResponseIsSuccessful();
+        $this->assertMailsGardesDeCote(1);
+
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'autre mot de passe']);
+        $this->assertResponseStatusCodeSame(404);
+    }
+
     #[TestDox('Un changement de login seul garde valables les liens de mot de passe oublié')]
     public function testChangementDeLoginGardeLesLiens(): void
     {
@@ -224,7 +244,7 @@ final class MotDePasseOublieTest extends ApiTestCase
 
             $this->assertResponseStatusCodeSame(422);
             $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
-            $this->assertEmailCount(0);
+            $this->assertCount(0, $this->mailsEnvoyes());
         }
     }
 

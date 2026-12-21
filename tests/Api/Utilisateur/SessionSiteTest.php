@@ -8,7 +8,10 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use App\Tests\Factory\WebtoonFactory;
+use App\Tests\MiseEnFileSimulee;
+use App\Tests\ServeurMailsSimule;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -418,6 +421,41 @@ final class SessionSiteTest extends ApiTestCase
         $navigateur = $this->navigateurConnecte($utilisateur);
         $this->assertEqualsCanonicalizing(['ROLE_MODO', 'ROLE_USER'], $this->me($navigateur)->toArray()['roles']);
         $this->assertSame(200, $navigateur->request('GET', '/webtoons', ['query' => ['mode' => 'admin']])->getStatusCode());
+    }
+
+    /**
+     * @param array<string, mixed> $modification
+     */
+    #[DataProvider('changementsAvecEmail')]
+    #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, le changement est confirmé et les sessions du site sont coupées, même rouvertes')]
+    public function testCoupurePendantUnePanneDesMails(bool $parUnAdministrateur, array $modification, bool $extensionCoupee): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        ServeurMailsSimule::panne();
+
+        // Changement fait par un client neuf : la file des mails se lit dans le noyau de la dernière requête
+        $auteur = $parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur;
+        $this->assertSame(200, $this->patch($auteur, '/users/'.$utilisateur->getId(), $parUnAdministrateur ? $modification : $modification + ['currentPassword' => 'secret'])->getStatusCode());
+        $this->assertMailsGardesDeCote(1);
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Même si la mise en file du lien de vérification échoue, un nouveau mot de passe a déjà coupé les sessions du site, même rouvertes')]
+    public function testCoupureMalgreUneErreurDeMiseEnFile(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+        MiseEnFileSimulee::panne();
+
+        $this->assertSame(500, $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret'])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
     }
 
     #[TestDox('Un rôle retiré ne compte plus : le compte est déconnecté du site sur tous les navigateurs, et reconnecté, il n’a plus ce rôle')]

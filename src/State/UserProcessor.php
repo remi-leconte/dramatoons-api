@@ -50,6 +50,11 @@ final class UserProcessor implements ProcessorInterface
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
+        // Une adresse enregistrée directement remplace celle en attente, dont le lien ne doit plus la valider
+        if ($emailChanged) {
+            $data->setPendingEmail(null);
+        }
+
         // Ici et non à l'envoi du lien : une adresse retirée n'en reçoit aucun, et le compte ne doit pas rester validé
         if ($isNew || $emailChanged) {
             $data->setVerified(false);
@@ -62,11 +67,6 @@ final class UserProcessor implements ProcessorInterface
             // Deux requêtes simultanées passent toutes deux UniqueEntity, et l'index refuse la seconde.
             // Le message de la base, qui cite la requête, ne doit pas partir dans la réponse
             throw new ConflictHttpException('Ce login ou cet email vient d’être pris par un autre compte.', $exception);
-        }
-
-        // Si la BDD a accepté l'entité, on délègue l'envoi et la génération des tokens au service
-        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
-            $this->userMailer->sendVerificationEmail($data);
         }
 
         // Un lien de mot de passe oublié déjà envoyé, peut-être à l'ancienne adresse, ne doit plus permettre de prendre le compte
@@ -84,6 +84,11 @@ final class UserProcessor implements ProcessorInterface
         } elseif ($loginChanged || $roleChanged) {
             // Pour un rôle, l'extension garde sa session : son jeton relit les rôles à chaque requête
             $this->coupureSessions->couperSite($data);
+        }
+
+        // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
+        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
+            $this->userMailer->sendVerificationEmail($data);
         }
 
         return $result;

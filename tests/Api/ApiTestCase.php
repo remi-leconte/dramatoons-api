@@ -6,7 +6,12 @@ use ApiPlatform\Test\ApiTestCase as BaseApiTestCase;
 use ApiPlatform\Test\Client;
 use App\Entity\User;
 use App\Tests\BaseDesFuitesSimulee;
+use App\Tests\MiseEnFileSimulee;
+use App\Tests\ServeurMailsSimule;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Messenger\SendEmailMessage;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Mime\Email;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Zenstruck\Foundry\Test\Factories;
@@ -24,6 +29,8 @@ abstract class ApiTestCase extends BaseApiTestCase
         // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
         static::getContainer()->get('cache.limiteur_connexion')->clear();
         BaseDesFuitesSimulee::reinitialiser();
+        ServeurMailsSimule::reinitialiser();
+        MiseEnFileSimulee::reinitialiser();
     }
 
     protected function client(?User $utilisateur = null): Client
@@ -77,13 +84,70 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
+     * Changements d'un compte qui écrivent son email, donc envoient un lien de vérification, et coupent des sessions :
+     * fait par un administrateur, changement (le titulaire y ajoute son mot de passe actuel), extension coupée (lu par
+     * CoupureSessionsTest seulement, les autres tests l'ignorent).
+     *
+     * @return iterable<string, array{bool, array<string, mixed>, bool}>
+     */
+    public static function changementsAvecEmail(): iterable
+    {
+        yield 'le titulaire change son email et son mot de passe' => [false, ['email' => 'nouvelle@dramatoons.test', 'plainPassword' => 'nouveau mot de passe'], true];
+        yield 'le titulaire change son email et son login' => [false, ['email' => 'nouvelle@dramatoons.test', 'login' => 'nouveau-login'], true];
+        yield 'un administrateur change l’email et désactive le compte' => [true, ['email' => 'nouvelle@dramatoons.test', 'publish' => false], true];
+        yield 'un administrateur change l’email et le rôle' => [true, ['email' => 'nouvelle@dramatoons.test', 'roles' => ['ROLE_MODO']], false];
+    }
+
+    /**
+     * Mails envoyés par la dernière requête, une fois la file des mails traitée comme par le worker.
+     *
+     * @return list<Email>
+     */
+    protected function mailsEnvoyes(): array
+    {
+        static::consumeQueuedMessages('async');
+        $mails = [];
+        foreach ($this->getMailerEvents() as $evenement) {
+            if (!$evenement->isQueued()) {
+                $mail = $evenement->getMessage();
+                $this->assertInstanceOf(Email::class, $mail);
+                $mails[] = $mail;
+            }
+        }
+
+        return $mails;
+    }
+
+    /**
+     * Traite la file des mails pendant une panne du serveur de mails (ServeurMailsSimule::panne()) : chaque mail de la
+     * dernière requête échoue à tous ses essais et finit parmi les mails gardés de côté, sans qu'aucun ne parte.
+     */
+    protected function assertMailsGardesDeCote(int $nombre): void
+    {
+        try {
+            static::consumeQueuedMessages('async');
+            $this->fail('Le traitement de la file aurait dû échouer');
+        } catch (HandlerFailedException $exception) {
+            $this->assertInstanceOf(TransportException::class, $exception->getPrevious());
+        }
+        $this->assertQueuedMessageCount($nombre, 'failed', SendEmailMessage::class);
+        $this->assertEmailCount(0);
+    }
+
+    protected function mailEnvoye(): Email
+    {
+        $mails = $this->mailsEnvoyes();
+        $this->assertCount(1, $mails);
+
+        return $mails[0];
+    }
+
+    /**
      * Jeton du lien `$chemin?token=…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
      */
     protected function jetonDuMail(string $chemin, string $destinataire): string
     {
-        $this->assertEmailCount(1);
-        $mail = $this->getMailerMessage();
-        $this->assertInstanceOf(Email::class, $mail);
+        $mail = $this->mailEnvoye();
         $this->assertEmailAddressContains($mail, 'To', $destinataire);
         $this->assertSame(1, preg_match('#'.preg_quote($chemin, '#').'\?token=([0-9A-Za-z]+)#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien '.$chemin);
 
@@ -95,9 +159,7 @@ abstract class ApiTestCase extends BaseApiTestCase
      */
     protected function lienDeVerification(string $destinataire): string
     {
-        $this->assertEmailCount(1);
-        $mail = $this->getMailerMessage();
-        $this->assertInstanceOf(Email::class, $mail);
+        $mail = $this->mailEnvoye();
         $this->assertEmailAddressContains($mail, 'To', $destinataire);
         // Le lien mène au front, pas à /users/verify de l'API
         $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '#');

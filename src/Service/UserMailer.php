@@ -25,15 +25,15 @@ final class UserMailer
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
         // Limite : verify-email-bundle 1.18 appelle UriSigner::sign() sans expiration, déprécié en Symfony 8.2 ; cela cassera
         // en Symfony 9 si le bundle n'est pas corrigé d'ici là
-        $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresse($user), ['id' => $user->getId()]);
+        $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
             ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
-            ->to($this->adresse($user))
+            ->to($this->adresseAValider($user))
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
             ->context([
-                'utilisateur' => $user,
+                'login' => $user->getLogin(),
                 'lien' => sprintf('%s/verify?%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
             ]);
 
@@ -48,11 +48,19 @@ final class UserMailer
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
             ->context([
-                'utilisateur' => $user,
+                'login' => $user->getLogin(),
                 'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
 
         $this->mailer->send($email);
+    }
+
+    /**
+     * Adresse en attente si le compte en a une, sinon celle du compte.
+     */
+    public function adresseAValider(User $user): string
+    {
+        return $user->getPendingEmail() ?? $this->adresse($user);
     }
 
     private function adresse(User $user): string
