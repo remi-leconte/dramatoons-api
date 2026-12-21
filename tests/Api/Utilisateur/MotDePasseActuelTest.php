@@ -43,7 +43,7 @@ final class MotDePasseActuelTest extends ApiTestCase
     private function assertBloque(ResponseInterface $reponse): void
     {
         $this->assertSame(429, $reponse->getStatusCode());
-        $this->assertSame('Trop de tentatives. Réessayez dans une minute.', $reponse->toArray(false)['detail'] ?? null);
+        $this->assertSame('Trop de tentatives. Réessayez plus tard.', $reponse->toArray(false)['detail'] ?? null);
         $this->assertNotEmpty($reponse->getHeaders(false)['retry-after'][0] ?? null);
     }
 

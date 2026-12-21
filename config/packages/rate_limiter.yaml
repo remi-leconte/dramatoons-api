@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../schema.json
-# Tentatives de connexion par mot de passe (login_throttling de security.yaml), avec les réglages par défaut de Symfony.
+# Tentatives de connexion par mot de passe (login_throttling de security.yaml) : les deux compteurs par adresse de
+# Symfony, avec ses réglages par défaut, et un compteur par login toutes adresses confondues (LimiteurConnexion).
 # Un seul limiteur pour le site et l'extension : chaque pare-feu aurait sinon le sien, et un robot ses essais sur chaque porte.
 framework:
     rate_limiter:
@@ -13,6 +14,12 @@ framework:
             limit: 5
             interval: '1 minute'
             cache_pool: cache.limiteur_connexion
+        # Fenêtre glissante : une fenêtre fixe d'une heure laisserait le double d'essais autour de son changement
+        connexion_login:
+            policy: sliding_window
+            limit: 50
+            interval: '1 hour'
+            cache_pool: cache.limiteur_connexion
 
     cache:
         pools:
@@ -22,9 +29,16 @@ framework:
                 adapter: cache.adapter.redis
 
 services:
-    app.limiteur_connexion:
+    app.limiteur_connexion_par_adresse:
         class: Symfony\Component\Security\Http\RateLimiter\DefaultLoginRateLimiter
         arguments:
             $globalFactory: '@limiter.connexion_ip'
             $localFactory: '@limiter.connexion_login_ip'
+            $secret: '%kernel.secret%'
+
+    app.limiteur_connexion:
+        class: App\Security\LimiteurConnexion
+        arguments:
+            $parAdresse: '@app.limiteur_connexion_par_adresse'
+            $parLogin: '@limiter.connexion_login'
             $secret: '%kernel.secret%'
