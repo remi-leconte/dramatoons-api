@@ -6,6 +6,8 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use App\Tests\ServeurMailsSimule;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 
 #[TestDox('Coupure des sessions de l’extension : mot de passe changé ou réinitialisé, compte désactivé, login changé, compte supprimé')]
@@ -71,6 +73,30 @@ final class CoupureSessionsTest extends ApiTestCase
 
         $this->assertSessionCoupee($premiere);
         $this->assertSessionCoupee($seconde);
+    }
+
+    /**
+     * @param array<string, mixed> $modification
+     */
+    #[DataProvider('changementsAvecEmail')]
+    #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, le changement est confirmé et les sessions sont coupées comme d’habitude (le rôle laisse l’extension connectée)')]
+    public function testCoupurePendantUnePanneDesMails(bool $parUnAdministrateur, array $modification, bool $coupees): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $premiere = $this->session($utilisateur);
+        $seconde = $this->session($utilisateur);
+        ServeurMailsSimule::panne();
+
+        if ($parUnAdministrateur) {
+            $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), $modification)->getStatusCode());
+        } else {
+            $this->patchAvecSession($premiere['token'], $utilisateur, $modification + ['currentPassword' => 'secret']);
+        }
+        $this->assertMailsGardesDeCote(1);
+
+        foreach ([$premiere, $seconde] as $session) {
+            $coupees ? $this->assertSessionCoupee($session) : $this->assertSessionActive($session);
+        }
     }
 
     #[TestDox('Après la coupure, une connexion avec le nouveau mot de passe ouvre une session valable ; l’ancien est refusé')]

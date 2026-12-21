@@ -55,8 +55,8 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertSame(['expires', 'id', 'signature', 'token'], array_keys($parametres));
         $this->assertSame((string) static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->getId(), $parametres['id']);
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+1 hour'))->getTimestamp(), $this->expiration($lien), 60);
-        $this->assertEmailHtmlBodyContains($this->getMailerMessage(), 'Bonjour nouveau,');
-        $this->assertEmailHtmlBodyContains($this->getMailerMessage(), 'Si vous n\'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.');
+        $this->assertEmailHtmlBodyContains($this->mailEnvoye(), 'Bonjour nouveau,');
+        $this->assertEmailHtmlBodyContains($this->mailEnvoye(), 'Si vous n\'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.');
     }
 
     #[TestDox('Le lien vérifie l’email et la réponse (204) ne dit rien du compte ; réutilisé dans l’heure, il redit que l’email est vérifié')]
@@ -160,7 +160,7 @@ final class VerificationEmailTest extends ApiTestCase
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'autre-login', 'currentPassword' => 'secret']);
 
         $this->assertResponseIsSuccessful();
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $this->assertTrue($this->utilisateur($utilisateur->getId())->isVerified());
     }
 
@@ -190,7 +190,7 @@ final class VerificationEmailTest extends ApiTestCase
         $reponses = [];
         foreach (['inconnu@dramatoons.test' => 0, $nonVerifie->getEmail() => 1, $verifie->getEmail() => 0] as $email => $emailsEnvoyes) {
             $reponses[] = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => $email]));
-            $this->assertEmailCount($emailsEnvoyes);
+            $this->assertCount($emailsEnvoyes, $this->mailsEnvoyes());
         }
 
         $this->assertSame($reponses[0], $reponses[1]);
@@ -203,7 +203,7 @@ final class VerificationEmailTest extends ApiTestCase
         $this->post(null, '/users/resend-verification', ['email' => 'inconnu@dramatoons.test']);
 
         $this->assertResponseIsSuccessful();
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('La demande d’un nouveau lien répond 204, sans contenu')]
@@ -223,7 +223,7 @@ final class VerificationEmailTest extends ApiTestCase
 
             $this->assertResponseStatusCodeSame(422);
             $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
-            $this->assertEmailCount(0);
+            $this->assertCount(0, $this->mailsEnvoyes());
         }
     }
 }

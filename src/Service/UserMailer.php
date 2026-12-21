@@ -33,7 +33,7 @@ final class UserMailer
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
             ->context([
-                'utilisateur' => $user,
+                'login' => $user->getLogin(),
                 'lien' => sprintf('%s/verify?%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
             ]);
 
@@ -48,7 +48,7 @@ final class UserMailer
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
             ->context([
-                'utilisateur' => $user,
+                'login' => $user->getLogin(),
                 'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
 

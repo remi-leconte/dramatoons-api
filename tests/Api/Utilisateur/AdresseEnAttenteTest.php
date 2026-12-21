@@ -76,7 +76,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         foreach ($ecritures as $ecriture) {
             $ecriture();
-            foreach ($this->getMailerMessages() as $mail) {
+            foreach ($this->mailsEnvoyes() as $mail) {
                 $this->assertInstanceOf(Email::class, $mail);
                 $this->assertNotContains('forcee@dramatoons.test', array_map(fn ($adresse) => $adresse->getAddress(), $mail->getTo()));
             }
@@ -104,13 +104,13 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $second = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
 
         $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $enAttente = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']));
 
         $this->assertSame($inconnue, $enAttente);
-        $this->assertEmailCount(2);
+        $this->assertCount(2, $this->mailsEnvoyes());
         $ids = [];
-        foreach ($this->getMailerMessages() as $mail) {
+        foreach ($this->mailsEnvoyes() as $mail) {
             $this->assertEmailAddressContains($mail, 'To', 'attente@dramatoons.test');
             $this->assertSame(1, preg_match('#[?&;]id=(\d+)#', (string) $mail->getHtmlBody(), $id));
             $ids[] = (int) $id[1];
@@ -140,7 +140,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->assertSame($inconnue, $prise);
         // Seul le titulaire non validé reçoit, comme avant, le lien de son propre compte
-        $this->assertEmailCount($validee ? 0 : 1);
+        $this->assertCount($validee ? 0 : 1, $this->mailsEnvoyes());
         if (!$validee) {
             parse_str($this->lienDeVerification('ATTENTE@dramatoons.test'), $parametres);
             $this->assertSame((string) $titulaire->getId(), $parametres['id']);
@@ -155,7 +155,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->post(null, '/users/resend-verification', ['email' => 'actuelle@dramatoons.test']);
 
         $this->assertResponseStatusCodeSame(204);
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 
     #[TestDox('Le lien reçu pour l’adresse en attente d’un compte sans email la valide : elle devient son email, validé ; réutilisé, il redit que l’email est validé')]

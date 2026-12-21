@@ -27,7 +27,7 @@ docker compose exec php composer test                             # tests PHPUni
 ```
 
 - `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée. En prod et en recette, l'entrypoint génère les clés JWT et applique les migrations au démarrage de `php-fpm`, et lance la console (`php …`) en `www-data` ; en dev, les migrations se lancent à la main.
-- Service `worker` (même image que `php`) : `messenger:consume scheduler_default`, qui exécute les tâches planifiées ; il s'arrête toutes les heures ou au-delà de 128 Mo et Docker le relance. L'extension `pcntl` de l'image lui fait finir proprement le message en cours sur un arrêt de Docker (SIGTERM), au lieu d'attendre d'être tué 10 s plus tard. En dev, le relancer (`docker compose restart worker`) après une modification du planning.
+- Service `worker` (même image que `php`) : `messenger:consume async scheduler_default`, qui envoie les mails et exécute les tâches planifiées ; il s'arrête toutes les heures ou au-delà de 128 Mo et Docker le relance. L'extension `pcntl` de l'image lui fait finir proprement le message en cours sur un arrêt de Docker (SIGTERM), au lieu d'attendre d'être tué 10 s plus tard. En dev, le relancer (`docker compose restart worker`) après une modification du planning.
 - Données de test (`app:test-data`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié, avec une adresse en attente ; mot de passe `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Utilisées par l'agent `testeur`.
 - Migrations et changements de données (pouvoir toujours remettre la version précédente) : `.claude/rules/migrations.md`.
 - Recipes Symfony : `.claude/rules/recipes.md`.
@@ -51,7 +51,7 @@ MonologBundle (`config/packages/monolog.yaml`). En prod, tout va sur stderr en J
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserCreateProvider` : suivi à créer par `POST /webtoon_users` (`read: true`), dont `reader` est déjà l'utilisateur courant quand API Platform le remplit et le valide ;
-  - `UserProcessor` : hache le mot de passe, remet `verified` à faux à l'inscription et à chaque changement d'email (retrait compris), envoie le mail de vérification quand une adresse est donnée, répond 409 quand l'index unique refuse un doublon (requêtes simultanées), coupe les sessions (ci-dessous) ;
+  - `UserProcessor` : hache le mot de passe, remet `verified` à faux à l'inscription et à chaque changement d'email (retrait compris), met en file le mail de vérification quand une adresse est donnée, répond 409 quand l'index unique refuse un doublon (requêtes simultanées), coupe les sessions (ci-dessous) ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`) : actions sur un compte ;
   - `MeProvider` : `/me` ;
   - `SuppressionCompteProcessor` : suppression de son propre compte, une fois le mot de passe actuel vérifié, par `UserDeleteProcessor` ;
@@ -92,11 +92,10 @@ Paramètres, filtres, tri, pagination et cache : `.claude/rules/listing.md`.
 
 ## Tests
 PHPUnit, `composer test` : recrée la base `dramatoons_test`, applique les migrations, prépare les clés JWT de test, vide les couvertures et le cache Redis de test (ses clés contiennent des ids que la base recréée réutilise), puis lance PHPUnit.
-- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `jetonDuMail()`, `lienDeVerification()`, `verifier()`, `reponseComparable()`.
+- `tests/Api/` : vraies requêtes HTTP, un fichier par sujet des règles métier (`Webtoon/`, `Utilisateur/`) et `FiltresTest.php`, chaque test décrit en français par `#[TestDox]`. Ils héritent de `tests/Api/ApiTestCase.php` : `client($utilisateur)` (avec son JWT, `null` : non connecté), `post()`, `patch()`, `listing()`, `connexion()`, `reponseComparable()` ; mails : `.claude/rules/mails-taches.md`.
 - `tests/Api/Utilisateur/SessionSiteTest.php` : la session du site, avec un client par navigateur (`createClient()` garde ses cookies). Les assertions de Symfony (`assertResponse…()`) lisent le dernier client créé : avec plusieurs clients, vérifier la réponse elle-même. Un client neuf garde en mémoire le compte lu par Foundry avant un changement fait par un autre client : `me()` arrête son noyau avant de lire `/me`.
 - `tests/Factory/` : factories Foundry ; chaque test crée ses données (`WebtoonFactory::new()->publie()->create()`, `UserFactory::new()->moderateur()->create()`…), sans `app:test-data` ; `avecMotDePasse()` pour un compte qui se connecte par `/login`. La base est remise à vide après chaque test (DAMA).
 - La base des fuites n'est jamais appelée : `tests/BaseDesFuitesSimulee.php` (`mock_response_factory` en test) répond qu'aucun mot de passe n'a fuité, sauf ceux de `fuite()`, et simule une panne (`panne()`) ; `ApiTestCase` la remet à zéro avant chaque test.
-- Les mails envoyés se vérifient avec les assertions mailer de Symfony (`assertEmailCount()`, `getMailerMessage()`), `jetonDuMail()` pour le lien de mot de passe oublié, ou `lienDeVerification()` pour celui de vérification de l'email (que `verifier()` envoie à l'API comme le front).
 - Un écart connu entre une règle et le code n'est pas supprimé : le test appelle `markTestIncomplete()` avec l'écart et son ticket.
 
 ## Git

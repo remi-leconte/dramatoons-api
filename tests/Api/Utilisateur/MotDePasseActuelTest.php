@@ -95,7 +95,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         $relu = $this->relire($compte);
         $this->assertSame('lecteur', $relu->getLogin());
         $this->assertSame('lecteur@dramatoons.test', $relu->getEmail());
-        $this->assertEmailCount(0);
+        $this->assertCount(0, $this->mailsEnvoyes());
         $this->assertSame(200, $this->connexion('lecteur', self::ACTUEL)->getStatusCode());
     }
 
@@ -120,8 +120,8 @@ final class MotDePasseActuelTest extends ApiTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['email' => 'nouveau@dramatoons.test']);
-        $this->assertEmailCount(1);
-        $this->assertEmailAddressContains($this->getMailerMessage(), 'To', 'nouveau@dramatoons.test');
+        $this->assertCount(1, $this->mailsEnvoyes());
+        $this->assertEmailAddressContains($this->mailEnvoye(), 'To', 'nouveau@dramatoons.test');
     }
 
     #[TestDox('Nouveau login avec le bon mot de passe actuel : changé, la session ouverte est coupée, et la connexion se fait avec le nouveau login')]

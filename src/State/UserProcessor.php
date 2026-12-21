@@ -69,11 +69,6 @@ final class UserProcessor implements ProcessorInterface
             throw new ConflictHttpException('Ce login ou cet email vient d’être pris par un autre compte.', $exception);
         }
 
-        // Si la BDD a accepté l'entité, on délègue l'envoi et la génération des tokens au service
-        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
-            $this->userMailer->sendVerificationEmail($data);
-        }
-
         // Un lien de mot de passe oublié déjà envoyé, peut-être à l'ancienne adresse, ne doit plus permettre de prendre le compte
         if ($emailChanged || $passwordChanged) {
             $this->resetPasswordRequestRepository->removeRequests($data);
@@ -89,6 +84,11 @@ final class UserProcessor implements ProcessorInterface
         } elseif ($loginChanged || $roleChanged) {
             // Pour un rôle, l'extension garde sa session : son jeton relit les rôles à chaque requête
             $this->coupureSessions->couperSite($data);
+        }
+
+        // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
+        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
+            $this->userMailer->sendVerificationEmail($data);
         }
 
         return $result;
