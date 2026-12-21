@@ -119,6 +119,34 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertSame([$premier->getId(), $second->getId()], $ids);
     }
 
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function titulaires(): iterable
+    {
+        yield 'validée' => [true];
+        yield 'non validée' => [false];
+    }
+
+    #[DataProvider('titulaires')]
+    #[TestDox('Redemander le lien pour une adresse en attente qui est déjà l’email ($_dataName) d’un autre compte n’envoie rien au compte qui l’attend, avec la même réponse')]
+    public function testRenvoiVersUneAdresseDejaUtilisee(bool $validee): void
+    {
+        $titulaire = UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test', 'verified' => $validee]);
+        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+
+        $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
+        $prise = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']));
+
+        $this->assertSame($inconnue, $prise);
+        // Seul le titulaire non validé reçoit, comme avant, le lien de son propre compte
+        $this->assertEmailCount($validee ? 0 : 1);
+        if (!$validee) {
+            parse_str($this->lienDeVerification('ATTENTE@dramatoons.test'), $parametres);
+            $this->assertSame((string) $titulaire->getId(), $parametres['id']);
+        }
+    }
+
     #[TestDox('Redemander le lien avec l’email non validé d’un compte qui attend une autre adresse n’envoie rien à cet email')]
     public function testRenvoiVersLEmailDUnCompteQuiAttendUneAutreAdresse(): void
     {
