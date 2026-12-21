@@ -22,9 +22,14 @@ final class ResendVerificationProcessor implements ProcessorInterface
     {
         $user = $this->userRepository->findOneBy(['email' => $data->email]);
 
-        // Même réponse pour un email inconnu ou déjà vérifié : elle ne doit pas révéler qu'une adresse a un compte
-        if ($user && !$user->isVerified()) {
+        // Même réponse pour un email inconnu ou déjà vérifié : elle ne doit pas révéler qu'une adresse a un compte.
+        // Un compte qui attend une autre adresse ne reçoit son lien qu'à celle-ci
+        if ($user && !$user->isVerified() && null === $user->getPendingEmail()) {
             $this->userMailer->sendVerificationEmail($user);
+        }
+
+        foreach ($this->userRepository->findBy(['pendingEmail' => $data->email]) as $enAttente) {
+            $this->userMailer->sendVerificationEmail($enAttente);
         }
 
         return null;

@@ -129,7 +129,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
-                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié, ou à chaque compte qui attend cette adresse. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
             )
         ),
         new Post(
@@ -141,7 +141,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'email du compte (compte sans adresse compris), 400 s\'il a expiré.'
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
             )
         )
     ]
@@ -161,6 +161,12 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Assert\Email(message: "L'adresse email n'est pas valide.")]
     #[Groups(['user:read:owner', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
     private ?string $email = null;
+
+    // Seule la version suivante l'écrira : celle-ci sait déjà l'afficher et la valider, pour qu'un retour arrière ne la perde pas.
+    // Pas unique : plusieurs comptes peuvent attendre la même adresse
+    #[ORM\Column(length: 180, nullable: true)]
+    #[Groups(['user:read:owner'])]
+    private ?string $pendingEmail = null;
 
     #[ORM\Column(type: 'json')]
     #[Assert\Type(type: 'list', message: 'Les rôles doivent être une liste.')]
@@ -307,6 +313,18 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     {
         // Un champ vidé vaut « aucune adresse » : l'index unique refuserait sinon un second compte vide
         $this->email = null === $email || '' === trim($email) ? null : $email;
+
+        return $this;
+    }
+
+    public function getPendingEmail(): ?string
+    {
+        return $this->pendingEmail;
+    }
+
+    public function setPendingEmail(?string $pendingEmail): static
+    {
+        $this->pendingEmail = $pendingEmail;
 
         return $this;
     }
