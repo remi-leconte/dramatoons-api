@@ -119,19 +119,21 @@ final class EnvoiDesMailsTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(404);
     }
 
-    #[TestDox('Les nouveaux essais s’arrêtent avant 15 minutes, bien avant l’expiration des liens (1 h)')]
+    #[TestDox('Les nouveaux essais attendent 1, 3 puis 9 minutes (à 10 % près) et s’arrêtent avant 15 minutes, bien avant l’expiration des liens (1 h)')]
     public function testDureeDesNouveauxEssais(): void
     {
         $strategie = static::getContainer()->get('messenger.retry_strategy_locator')->get('async');
         $mail = new Envelope(new SendEmailMessage(new RawMessage('')));
 
-        $attente = 0;
+        $attentes = [];
         for ($essai = 0; $strategie->isRetryable($mail->with(new RedeliveryStamp($essai))); ++$essai) {
-            $attente += $strategie->getWaitingTime($mail->with(new RedeliveryStamp($essai)));
+            $attentes[] = $strategie->getWaitingTime($mail->with(new RedeliveryStamp($essai)));
         }
 
-        $this->assertSame(3, $essai);
-        $this->assertGreaterThanOrEqual(60_000, $attente);
-        $this->assertLessThan(15 * 60_000, $attente);
+        $this->assertCount(3, $attentes);
+        foreach ([1, 3, 9] as $i => $minutes) {
+            $this->assertEqualsWithDelta($minutes * 60_000, $attentes[$i], $minutes * 6_000);
+        }
+        $this->assertLessThan(15 * 60_000, array_sum($attentes));
     }
 }
