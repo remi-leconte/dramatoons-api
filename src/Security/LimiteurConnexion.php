@@ -41,6 +41,8 @@ final class LimiteurConnexion implements PeekableRequestRateLimiterInterface
 
     /**
      * Un nouveau mot de passe choisi par le lien de mot de passe oublié lève le blocage que d'autres ont pu poser.
+     * Limite acceptée (workspace#109) : les compteurs par adresse, dont on ignore ici l'adresse du lecteur, restent ;
+     * ils se vident seuls en une minute.
      */
     public function debloquerLogin(string $login): void
     {
