@@ -376,7 +376,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
         return $this->plainPassword;
     }
 
-    public function setPlainPassword(?string $plainPassword): static
+    public function setPlainPassword(#[\SensitiveParameter] ?string $plainPassword): static
     {
         // Normalisé avant la validation : la longueur et la base des fuites portent sur le mot de passe enregistré
         $this->plainPassword = null === $plainPassword ? null : HacheurMotDePasse::normaliser($plainPassword);

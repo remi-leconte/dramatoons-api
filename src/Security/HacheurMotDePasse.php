@@ -27,14 +27,14 @@ final class HacheurMotDePasse implements PasswordHasherInterface
     /**
      * Le mot de passe tel quel quand il n'est pas de l'UTF-8 valide : le hacheur le refuse alors comme un autre.
      */
-    public static function normaliser(string $motDePasse): string
+    public static function normaliser(#[\SensitiveParameter] string $motDePasse): string
     {
         $normalise = \Normalizer::normalize($motDePasse, \Normalizer::FORM_C);
 
         return false === $normalise ? $motDePasse : $normalise;
     }
 
-    public function hash(string $plainPassword): string
+    public function hash(#[\SensitiveParameter] string $plainPassword): string
     {
         return $this->natif()->hash(self::normaliser($plainPassword));
     }
@@ -45,7 +45,7 @@ final class HacheurMotDePasse implements PasswordHasherInterface
      * needsRehash() ne voit que l'empreinte. Le second essai ne dépend que du mot tapé, et compte dans la limite des
      * tentatives comme le premier.
      */
-    public function verify(string $hashedPassword, string $plainPassword): bool
+    public function verify(string $hashedPassword, #[\SensitiveParameter] string $plainPassword): bool
     {
         $normalise = self::normaliser($plainPassword);
         if ($this->natif()->verify($hashedPassword, $normalise)) {

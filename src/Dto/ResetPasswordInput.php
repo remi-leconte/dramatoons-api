@@ -17,6 +17,6 @@ final class ResetPasswordInput
     #[Assert\NotBlank(message: 'Le mot de passe est obligatoire.')]
     #[NouveauMotDePasse]
     public ?string $password = null {
-        set => null === $value ? null : HacheurMotDePasse::normaliser($value);
+        set(#[\SensitiveParameter] ?string $value) => null === $value ? null : HacheurMotDePasse::normaliser($value);
     }
 }
