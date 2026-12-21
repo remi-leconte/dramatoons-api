@@ -14,7 +14,6 @@ use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
-use App\Validator\EmailExige;
 use App\Validator\MotDePasseActuelExige;
 use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
@@ -42,7 +41,6 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\HasLifecycleCallbacks]
 #[MotDePasseActuelExige]
-#[EmailExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.")]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
 #[ORM\Entity(repositoryClass: UserRepository::class)]

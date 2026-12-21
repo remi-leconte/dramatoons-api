@@ -29,7 +29,7 @@ final class MotDePasseActuelExigeValidator extends ConstraintValidator
         }
 
         // Un email changé permettrait de recevoir le lien de mot de passe oublié, et donc de prendre le compte ;
-        // un login changé empêcherait le lecteur de se connecter
+        // un email retiré empêcherait le lecteur de le récupérer ; un login changé, de se connecter
         $enregistre = $this->entityManager->getUnitOfWork()->getOriginalEntityData($compte);
         if (null === $compte->getPlainPassword() && ($enregistre['email'] ?? null) === $compte->getEmail() && ($enregistre['login'] ?? null) === $compte->getLogin()) {
             return;
