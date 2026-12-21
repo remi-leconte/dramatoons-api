@@ -2,13 +2,13 @@
 # Seuls les mails passent par un transport, que le worker consomme avec scheduler_default. Avant d'ajouter un
 # transport ou un routage, lire le piège décrit dans .claude/rules/mails-taches.md (Messenger).
 messenger:
-    failure_transport: failed
-
     transports:
         # Tables créées par une migration : le worker démarre sans attendre celles de php, et auto_setup les créerait
         # avant elles, ce qui ferait échouer la migration
         async:
             dsn: 'doctrine://default?auto_setup=0'
+            # Sur ce seul transport : failed ne garde que des mails, qu'un administrateur renvoie ou supprime
+            failure_transport: failed
             # Les liens des mails expirent en 1 h : les essais s'arrêtent avant 15 min (1, 3 puis 9 min, à 10 % près)
             retry_strategy:
                 max_retries: 3
