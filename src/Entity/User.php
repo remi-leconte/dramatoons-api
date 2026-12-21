@@ -129,7 +129,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
-                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié, ou à chaque compte qui attend cette adresse. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié et qui n\'attend pas une autre adresse, ou à chaque compte qui attend cette adresse. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
             )
         ),
         new Post(
