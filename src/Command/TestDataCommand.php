@@ -36,6 +36,12 @@ class TestDataCommand extends Command
         'test-inconnu' => ['ROLE_USER', true, true],
         'test-desactive' => ['ROLE_USER', false, true],
         'test-non-verifie' => ['ROLE_USER', true, false],
+        'test-en-attente' => ['ROLE_USER', true, true],
+    ];
+
+    /** login => adresse en attente de validation, qu'aucune page ne crée encore */
+    private const ADRESSES_EN_ATTENTE = [
+        'test-en-attente' => 'test-en-attente-nouvelle@dramatoons.test',
     ];
 
     /**
@@ -168,6 +174,7 @@ class TestDataCommand extends Command
             $user->setRoles([$role]);
             $user->setPublish($publish);
             $user->setVerified($verified);
+            $user->setPendingEmail(self::ADRESSES_EN_ATTENTE[$login] ?? null);
             $user->setPassword($this->hasher->hashPassword($user, self::PASSWORD));
 
             $this->em->persist($user);

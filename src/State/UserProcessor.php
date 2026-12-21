@@ -50,6 +50,11 @@ final class UserProcessor implements ProcessorInterface
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
+        // Une adresse enregistrée directement remplace celle en attente, dont le lien ne doit plus la valider
+        if ($emailChanged) {
+            $data->setPendingEmail(null);
+        }
+
         // Ici et non à l'envoi du lien : une adresse retirée n'en reçoit aucun, et le compte ne doit pas rester validé
         if ($isNew || $emailChanged) {
             $data->setVerified(false);
