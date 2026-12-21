@@ -72,10 +72,10 @@ final class CompteTest extends ApiTestCase
         $this->assertFalse($utilisateur->isVerified());
     }
 
-    #[TestDox('Le login, l’email et le mot de passe sont obligatoires : 422')]
+    #[TestDox('Le login et le mot de passe sont obligatoires : 422 (l’email est facultatif)')]
     public function testInscriptionChampsObligatoires(): void
     {
-        foreach (['login', 'email', 'plainPassword'] as $champ) {
+        foreach (['login', 'plainPassword'] as $champ) {
             $this->inscription([$champ => '']);
             $this->assertResponseStatusCodeSame(422);
         }
