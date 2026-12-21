@@ -55,8 +55,9 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertSame(['expires', 'id', 'signature', 'token'], array_keys($parametres));
         $this->assertSame((string) static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->getId(), $parametres['id']);
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+1 hour'))->getTimestamp(), $this->expiration($lien), 60);
-        $this->assertEmailHtmlBodyContains($this->mailEnvoye(), 'Bonjour nouveau,');
-        $this->assertEmailHtmlBodyContains($this->mailEnvoye(), 'Si vous n\'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.');
+        $mail = $this->mailEnvoye();
+        $this->assertEmailHtmlBodyContains($mail, 'Bonjour nouveau,');
+        $this->assertEmailHtmlBodyContains($mail, 'Si vous n\'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.');
     }
 
     #[TestDox('Le lien vérifie l’email et la réponse (204) ne dit rien du compte ; réutilisé dans l’heure, il redit que l’email est vérifié')]

@@ -85,7 +85,8 @@ abstract class ApiTestCase extends BaseApiTestCase
 
     /**
      * Changements d'un compte qui écrivent son email, donc envoient un lien de vérification, et coupent des sessions :
-     * fait par un administrateur, changement (le titulaire y ajoute son mot de passe actuel), extension coupée.
+     * fait par un administrateur, changement (le titulaire y ajoute son mot de passe actuel), extension coupée (lu par
+     * CoupureSessionsTest seulement, les autres tests l'ignorent).
      *
      * @return iterable<string, array{bool, array<string, mixed>, bool}>
      */

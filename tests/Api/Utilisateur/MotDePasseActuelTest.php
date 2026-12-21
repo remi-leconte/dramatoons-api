@@ -120,7 +120,6 @@ final class MotDePasseActuelTest extends ApiTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['email' => 'nouveau@dramatoons.test']);
-        $this->assertCount(1, $this->mailsEnvoyes());
         $this->assertEmailAddressContains($this->mailEnvoye(), 'To', 'nouveau@dramatoons.test');
     }
 

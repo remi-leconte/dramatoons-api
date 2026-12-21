@@ -80,7 +80,7 @@ final class CoupureSessionsTest extends ApiTestCase
      */
     #[DataProvider('changementsAvecEmail')]
     #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, le changement est confirmé et les sessions sont coupées comme d’habitude (le rôle laisse l’extension connectée)')]
-    public function testCoupurePendantUnePanneDesMails(bool $parUnAdministrateur, array $modification, bool $coupees): void
+    public function testCoupurePendantUnePanneDesMails(bool $parUnAdministrateur, array $modification, bool $extensionCoupee): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $premiere = $this->session($utilisateur);
@@ -95,7 +95,7 @@ final class CoupureSessionsTest extends ApiTestCase
         $this->assertMailsGardesDeCote(1);
 
         foreach ([$premiere, $seconde] as $session) {
-            $coupees ? $this->assertSessionCoupee($session) : $this->assertSessionActive($session);
+            $extensionCoupee ? $this->assertSessionCoupee($session) : $this->assertSessionActive($session);
         }
     }
 
