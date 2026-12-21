@@ -119,6 +119,48 @@ final class ReglesMotDePasseTest extends ApiTestCase
         $this->assertStringEndsWith('/range/'.substr(strtoupper(sha1('motdepassemotdepasse')), 0, 5), BaseDesFuitesSimulee::derniereRequete()['url']);
     }
 
+    private static function decompose(string $motDePasse): string
+    {
+        return (string) \Normalizer::normalize($motDePasse, \Normalizer::FORM_D);
+    }
+
+    #[DataProvider('endroits')]
+    #[TestDox('Refusé $_dataName : 14 caractères dont les lettres accentuées sont tapées suivies de leur accent, chacune comptée pour un')]
+    public function testAccentsTapesAPartTropCourt(string $endroit): void
+    {
+        $motDePasse = self::decompose('éééééééééééééé');
+        $this->assertSame(28, mb_strlen($motDePasse));
+
+        $this->assertRefuse($endroit, $this->choisir($endroit, $motDePasse), self::TROP_COURT);
+    }
+
+    #[DataProvider('endroits')]
+    #[TestDox('Accepté $_dataName : 15 caractères dont les lettres accentuées sont tapées suivies de leur accent, puis connexion en les tapant en un caractère')]
+    public function testAccentsTapesAPartLongueurMinimale(string $endroit): void
+    {
+        $this->assertAccepte($this->choisir($endroit, self::decompose('ééééééééééééééé')), 'ééééééééééééééé');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function fuitesAccentuees(): iterable
+    {
+        foreach (self::endroits() as $nom => [$endroit]) {
+            yield 'tapé en un caractère, '.$nom => [$endroit, 'motdepassé'];
+            yield 'tapé suivi de l’accent, '.$nom => [$endroit, self::decompose('motdepassé')];
+        }
+    }
+
+    #[DataProvider('fuitesAccentuees')]
+    #[TestDox('Refusé : mot de passe accentué connu des fuites, $_dataName')]
+    public function testMotDePasseAccentueFuite(string $endroit, string $motDePasse): void
+    {
+        BaseDesFuitesSimulee::fuite('motdepassémotdepassé');
+
+        $this->assertRefuse($endroit, $this->choisir($endroit, $motDePasse.$motDePasse), self::FUITE);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

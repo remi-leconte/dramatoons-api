@@ -29,6 +29,7 @@ use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use ApiPlatform\Doctrine\Orm\Filter\SortFilter;
 use App\Repository\UserRepository;
+use App\Security\HacheurMotDePasse;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -375,9 +376,10 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
         return $this->plainPassword;
     }
 
-    public function setPlainPassword(?string $plainPassword): static
+    public function setPlainPassword(#[\SensitiveParameter] ?string $plainPassword): static
     {
-        $this->plainPassword = $plainPassword;
+        // Normalisé avant la validation : la longueur et la base des fuites portent sur le mot de passe enregistré
+        $this->plainPassword = null === $plainPassword ? null : HacheurMotDePasse::normaliser($plainPassword);
 
         return $this;
     }
