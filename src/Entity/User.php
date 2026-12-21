@@ -43,6 +43,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[MotDePasseActuelExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.")]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
+// Le renvoi du lien, ouvert aux visiteurs, et la validation cherchent les comptes par leur adresse en attente
+#[ORM\Index(columns: ['pending_email'])]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ApiResource(
     paginationClientItemsPerPage: true,

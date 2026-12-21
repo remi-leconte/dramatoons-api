@@ -17,10 +17,12 @@ final class Version20261221093636 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->addSql('ALTER TABLE user ADD pending_email VARCHAR(180) DEFAULT NULL');
+        $this->addSql('CREATE INDEX IDX_8D93D6497807FE7C ON user (pending_email)');
     }
 
     public function down(Schema $schema): void
     {
+        $this->addSql('DROP INDEX IDX_8D93D6497807FE7C ON user');
         $this->addSql('ALTER TABLE user DROP pending_email');
     }
 }
