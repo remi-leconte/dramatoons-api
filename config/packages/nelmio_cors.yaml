@@ -5,7 +5,7 @@ nelmio_cors:
         allow_credentials: true
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
         allow_headers: ['Content-Type', 'Authorization', 'X-Requested-With']
-        expose_headers: ['Link']
+        expose_headers: ['Link', 'Retry-After']
         max_age: 3600
     paths:
         '^/': ~

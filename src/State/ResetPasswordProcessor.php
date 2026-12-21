@@ -7,7 +7,9 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Dto\ResetPasswordInput;
 use App\Entity\User;
 use App\Security\CoupureSessions;
+use App\Security\LimiteurConnexion;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -24,7 +26,9 @@ final class ResetPasswordProcessor implements ProcessorInterface
         private readonly ResetPasswordHelperInterface $resetPasswordHelper,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly EntityManagerInterface $entityManager,
-        private readonly CoupureSessions $coupureSessions
+        private readonly CoupureSessions $coupureSessions,
+        #[Autowire(service: 'app.limiteur_connexion')]
+        private readonly LimiteurConnexion $limiteurConnexion,
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -44,6 +48,7 @@ final class ResetPasswordProcessor implements ProcessorInterface
 
         $this->entityManager->flush();
         $this->coupureSessions->couperToutes($user);
+        $this->limiteurConnexion->debloquerLogin($user->getUserIdentifier());
 
         return null;
     }

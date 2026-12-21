@@ -48,7 +48,7 @@ final class MotDePasseActuelValidator extends UserPasswordValidator
         // Compté avant la vérification, comme à la connexion : des essais simultanés comptent tous
         $limite = $this->limiteur->consume($requete);
         if (!$limite->isAccepted()) {
-            throw new TooManyRequestsHttpException(max(1, $limite->getRetryAfter()->getTimestamp() - time()), 'Trop de tentatives. Réessayez dans une minute.');
+            throw new TooManyRequestsHttpException(max(1, $limite->getRetryAfter()->getTimestamp() - time()), 'Trop de tentatives. Réessayez plus tard.');
         }
 
         $violations = \count($this->context->getViolations());
