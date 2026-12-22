@@ -52,7 +52,7 @@ jobs:
           {
             echo "| Paquet | Gravité | Faille |"
             echo "| --- | --- | --- |"
-            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | [\(.title | gsub("\\|"; "\\|"))](\(.link)) |"' audit.json
+            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | [\(.title // "sans titre" | gsub("\\|"; "\\|"))](\(.link)) |"' audit.json
           } >>"$GITHUB_STEP_SUMMARY"
           decompte=$(jq -r '[.advisories[][] | .severity // "inconnue"] | group_by(.) | map("\(length) \(.[0])") | join(", ")' audit.json)
           echo "::warning title=Failles::$total ($decompte)"
