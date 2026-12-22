@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=../schema.json
-# Tentatives de connexion par mot de passe (login_throttling de security.yaml) : les deux compteurs par adresse de
-# Symfony, avec ses réglages par défaut, et un compteur par login toutes adresses confondues (LimiteurConnexion).
-# Un seul limiteur pour le site et l'extension : chaque pare-feu aurait sinon le sien, et un robot ses essais sur chaque porte.
 framework:
     rate_limiter:
+        # Tentatives de connexion par mot de passe (login_throttling de security.yaml) : les deux compteurs par adresse de
+        # Symfony, avec ses réglages par défaut, et un compteur par login toutes adresses confondues (LimiteurConnexion).
+        # Un seul limiteur pour le site et l'extension : chaque pare-feu aurait sinon le sien, et un robot ses essais sur chaque porte.
         connexion_ip:
             policy: fixed_window
             limit: 25
@@ -20,12 +20,21 @@ framework:
             limit: 50
             interval: '1 hour'
             cache_pool: cache.limiteur_connexion
+        # Email au titulaire d'une adresse saisie par un autre compte : au plus un toutes les 20 min par titulaire
+        tentative_adresse:
+            policy: token_bucket
+            limit: 1
+            rate: { interval: '20 minutes' }
+            cache_pool: cache.limiteur_tentative_adresse
 
     cache:
         pools:
-            # Pool à part, que les tests vident avant chacun d'eux. Limite acceptée (workspace#7) : sous pression
-            # mémoire, Redis peut évincer un compteur (allkeys-lru en prod), qui redonne quelques essais avant la fin de la minute
+            # Pools à part, que les tests vident avant chacun d'eux. Limite acceptée (workspace#7, workspace#118) : sous pression
+            # mémoire, Redis peut évincer un compteur (allkeys-lru en prod), qui redonne quelques essais avant la fin de la
+            # minute, ou un email de tentative avant la fin des 20 min
             cache.limiteur_connexion:
+                adapter: cache.adapter.redis
+            cache.limiteur_tentative_adresse:
                 adapter: cache.adapter.redis
 
 services:

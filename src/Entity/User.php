@@ -15,6 +15,7 @@ use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\GroupesValidationCompte;
 use App\Validator\MotDePasseActuelExige;
 use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
@@ -42,8 +43,9 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\HasLifecycleCallbacks]
+#[Assert\GroupSequenceProvider(provider: GroupesValidationCompte::class)]
 #[MotDePasseActuelExige]
-#[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.")]
+#[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.", groups: [GroupesValidationCompte::ADRESSE_UNIQUE])]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
 // Le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
 #[ORM\Index(columns: ['pending_email'])]

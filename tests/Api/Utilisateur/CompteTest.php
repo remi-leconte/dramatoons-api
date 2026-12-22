@@ -127,15 +127,12 @@ final class CompteTest extends ApiTestCase
         }
     }
 
-    #[TestDox('Le login et l’email sont uniques : 422')]
-    public function testInscriptionLoginEtEmailUniques(): void
+    #[TestDox('Le login est unique : 422')]
+    public function testInscriptionLoginUnique(): void
     {
-        UserFactory::createOne(['login' => 'pris', 'email' => 'pris@dramatoons.test']);
+        UserFactory::createOne(['login' => 'pris']);
 
         $this->inscription(['login' => 'pris']);
-        $this->assertResponseStatusCodeSame(422);
-
-        $this->inscription(['email' => 'pris@dramatoons.test']);
         $this->assertResponseStatusCodeSame(422);
     }
 
