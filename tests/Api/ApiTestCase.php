@@ -84,7 +84,8 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Changements d'un compte qui écrivent son email, donc envoient un lien de vérification, et coupent des sessions :
+     * Changements d'un compte qui lui demandent une nouvelle adresse, donc envoient un lien de vérification à celle-ci et un
+     * avis à l'ancienne, et coupent des sessions :
      * fait par un administrateur, changement (le titulaire y ajoute son mot de passe actuel), extension coupée (lu par
      * CoupureSessionsTest seulement, les autres tests l'ignorent).
      *
@@ -155,12 +156,25 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
+     * Seul mail envoyé à cette adresse par la dernière requête, qui a pu en envoyer d'autres ailleurs (avis à l'ancienne adresse).
+     */
+    protected function mailA(string $destinataire): Email
+    {
+        $mails = array_values(array_filter(
+            $this->mailsEnvoyes(),
+            fn (Email $mail) => \in_array(strtolower($destinataire), array_map(fn ($adresse) => strtolower($adresse->getAddress()), $mail->getTo()), true)
+        ));
+        $this->assertCount(1, $mails, 'Un seul mail attendu pour '.$destinataire);
+
+        return $mails[0];
+    }
+
+    /**
+     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé à ce destinataire par la dernière requête.
      */
     protected function lienDeVerification(string $destinataire): string
     {
-        $mail = $this->mailEnvoye();
-        $this->assertEmailAddressContains($mail, 'To', $destinataire);
+        $mail = $this->mailA($destinataire);
         // Le lien mène au front, pas à /users/verify de l'API
         $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '#');
         $this->assertSame(1, preg_match('#href="'.$front.'/verify\?([^"]+)"#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien vers /verify du front');

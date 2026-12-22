@@ -47,6 +47,6 @@ final class WebtoonVoter extends Voter
             return $subject->isPublish() || $isCreator || $subject->isFollowedBy($user);
         }
 
-        return true === $user->isVerified() && $subject->isEditableByCreator($user);
+        return $user->isVerified() && $subject->isEditableByCreator($user);
     }
 }

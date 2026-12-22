@@ -55,6 +55,28 @@ final class UserMailer
         $this->mailer->send($email);
     }
 
+    public function sendAvisChangementAdresse(User $user, string $ancienneAdresse): void
+    {
+        $this->envoyerAvis($user, $ancienneAdresse, 'Demande de changement de votre adresse email', 'mail/avis_changement_adresse.html.twig');
+    }
+
+    public function sendAvisRetraitAdresse(User $user, string $adresseRetiree): void
+    {
+        $this->envoyerAvis($user, $adresseRetiree, 'Votre adresse email a été retirée de votre compte', 'mail/avis_retrait_adresse.html.twig');
+    }
+
+    private function envoyerAvis(User $user, string $adresse, string $sujet, string $modele): void
+    {
+        $email = (new TemplatedEmail())
+            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
+            ->to($adresse)
+            ->subject($sujet)
+            ->htmlTemplate($modele)
+            ->context(['login' => $user->getLogin()]);
+
+        $this->mailer->send($email);
+    }
+
     /**
      * Adresse en attente si le compte en a une, sinon celle du compte.
      */

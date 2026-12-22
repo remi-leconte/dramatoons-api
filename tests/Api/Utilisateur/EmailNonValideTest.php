@@ -18,18 +18,26 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 #[TestDox('Email non validé : gérer ses webtoons et l’administration le demandent, pas la lecture ni les suivis')]
 final class EmailNonValideTest extends ApiTestCase
 {
-    /** Avec ou sans rôle : false (jamais validé, ou nouvelle adresse non validée) et null (compte d'avant ce champ). */
+    /**
+     * Comptes sans email validé : l'email d'un compte n'est qu'une adresse validée (fiche 0015). Le dernier cas garde la
+     * mention « validée » écrite pour la version précédente : les droits ne la lisent plus.
+     */
     public static function etatsNonValides(): iterable
     {
-        yield 'email non validé' => [false];
-        yield 'état de validation vide (ancien compte)' => [null];
+        yield 'adresse en attente' => ['en attente'];
+        yield 'aucune adresse' => ['aucune'];
+        yield 'aucune adresse, ancienne mention « validée »' => ['ancienne mention'];
     }
 
-    private function compte(?bool $verified, string $role = 'ROLE_USER'): User
+    private function compte(string $etat, string $role = 'ROLE_USER'): User
     {
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['roles' => [$role]]);
-        // setVerified() n'accepte pas null : l'état vide d'un ancien compte s'écrit directement en base
-        static::getContainer()->get(Connection::class)->executeStatement('UPDATE user SET verified = ? WHERE id = ?', [null === $verified ? null : (int) $verified, $compte->getId()]);
+        if ('validé' !== $etat) {
+            static::getContainer()->get(Connection::class)->executeStatement(
+                'UPDATE user SET pending_email = ?, email = NULL, verified = ? WHERE id = ?',
+                ['en attente' === $etat ? $compte->getEmail() : null, (int) ('ancienne mention' === $etat), $compte->getId()]
+            );
+        }
 
         return $compte;
     }
@@ -63,10 +71,10 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un lecteur ne peut pas créer de webtoon : 403, rien n’est créé')]
-    public function testCreationRefusee(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un lecteur ne peut pas créer de webtoon : 403, rien n’est créé')]
+    public function testCreationRefusee(string $etat): void
     {
-        $lecteur = $this->compte($verified);
+        $lecteur = $this->compte($etat);
 
         $this->post($lecteur, '/webtoons', ['title' => ['title' => 'Refusé'], 'status' => 'ongoing']);
 
@@ -75,10 +83,10 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), le créateur ne peut ni modifier, ni supprimer son webtoon, ni sa couverture, ni ses titres : 403, rien ne change')]
-    public function testModificationEtSuppressionRefusees(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), le créateur ne peut ni modifier, ni supprimer son webtoon, ni sa couverture, ni ses titres : 403, rien ne change')]
+    public function testModificationEtSuppressionRefusees(string $etat): void
     {
-        $createur = $this->compte($verified);
+        $createur = $this->compte($etat);
         $webtoon = $this->webtoonModifiable($createur);
         $titre = $webtoon->getTitle();
         $secondaire = WebtoonTitleFactory::createOne(['webtoon' => $webtoon, 'title' => 'Secondaire']);
@@ -115,7 +123,7 @@ final class EmailNonValideTest extends ApiTestCase
     #[TestDox('Avec un email validé, le même créateur modifie puis supprime son webtoon, comme avant')]
     public function testModificationAccepteeAvecEmailValide(): void
     {
-        $createur = $this->compte(true);
+        $createur = $this->compte('validé');
         $webtoon = $this->webtoonModifiable($createur);
 
         $this->patch($createur, '/webtoons/'.$webtoon->getId(), ['status' => 'completed']);
@@ -125,10 +133,10 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un lecteur suit un webtoon, change son suivi et le supprime, et lit ses listes, extension comprise')]
-    public function testLectureEtSuivisAcceptes(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un lecteur suit un webtoon, change son suivi et le supprime, et lit ses listes, extension comprise')]
+    public function testLectureEtSuivisAcceptes(string $etat): void
     {
-        $lecteur = $this->compte($verified);
+        $lecteur = $this->compte($etat);
         $webtoon = WebtoonFactory::new()->publie()->create();
 
         $suivi = $this->post($lecteur, '/webtoon_users', ['webtoon' => '/webtoons/'.$webtoon->getId(), 'state' => 'reading']);
@@ -146,23 +154,23 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un administrateur modifie son propre compte et un lecteur supprime le sien depuis son profil')]
-    public function testProfilEtSuppressionDeSonCompteAcceptes(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un administrateur modifie son propre compte et un lecteur supprime le sien depuis son profil')]
+    public function testProfilEtSuppressionDeSonCompteAcceptes(string $etat): void
     {
-        $administrateur = $this->compte($verified, 'ROLE_ADMIN');
+        $administrateur = $this->compte($etat, 'ROLE_ADMIN');
         $this->patch($administrateur, '/users/'.$administrateur->getId(), ['login' => 'nouveau-login', 'currentPassword' => 'secret']);
         $this->assertResponseStatusCodeSame(200);
 
-        $lecteur = $this->compte($verified);
+        $lecteur = $this->compte($etat);
         $this->post($lecteur, '/users/'.$lecteur->getId().'/suppression', ['currentPassword' => 'secret']);
         $this->assertResponseStatusCodeSame(204);
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un modérateur n’a pas l’administration des webtoons et n’a que les droits d’un lecteur : 403')]
-    public function testModerateurSansAdministration(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un modérateur n’a pas l’administration des webtoons et n’a que les droits d’un lecteur : 403')]
+    public function testModerateurSansAdministration(string $etat): void
     {
-        $moderateur = $this->compte($verified, 'ROLE_MODO');
+        $moderateur = $this->compte($etat, 'ROLE_MODO');
         $autre = UserFactory::createOne();
         $webtoon = $this->webtoonModifiable($autre);
         $suivi = WebtoonUserFactory::createOne(['reader' => $autre, 'webtoon' => WebtoonFactory::new()->publie()]);
@@ -187,19 +195,19 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un modérateur qui crée un webtoon ne peut pas le publier : la création est refusée, 403')]
-    public function testModerateurNePublieRien(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un modérateur qui crée un webtoon ne peut pas le publier : la création est refusée, 403')]
+    public function testModerateurNePublieRien(string $etat): void
     {
-        $this->post($this->compte($verified, 'ROLE_MODO'), '/webtoons', ['title' => ['title' => 'Publié ?'], 'status' => 'ongoing', 'publish' => true]);
+        $this->post($this->compte($etat, 'ROLE_MODO'), '/webtoons', ['title' => ['title' => 'Publié ?'], 'status' => 'ongoing', 'publish' => true]);
 
         $this->assertResponseStatusCodeSame(403);
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un administrateur n’a pas l’administration des utilisateurs : 403, et ne voit pas les données privées des autres')]
-    public function testAdministrateurSansAdministration(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un administrateur n’a pas l’administration des utilisateurs : 403, et ne voit pas les données privées des autres')]
+    public function testAdministrateurSansAdministration(string $etat): void
     {
-        $administrateur = $this->compte($verified, 'ROLE_ADMIN');
+        $administrateur = $this->compte($etat, 'ROLE_ADMIN');
         $autre = UserFactory::createOne(['login' => 'autre-compte']);
 
         $this->requete($administrateur, 'GET', '/users');
@@ -218,11 +226,11 @@ final class EmailNonValideTest extends ApiTestCase
     }
 
     #[DataProvider('etatsNonValides')]
-    #[TestDox('Sans email validé ($verified), un modérateur ou un administrateur garde son rôle, et /me dit que l’email n’est pas validé')]
-    public function testRoleConserveEtMe(?bool $verified): void
+    #[TestDox('Sans email validé ($etat), un modérateur ou un administrateur garde son rôle, et /me dit que l’email n’est pas validé')]
+    public function testRoleConserveEtMe(string $etat): void
     {
         foreach (['ROLE_MODO', 'ROLE_ADMIN'] as $role) {
-            $me = $this->requete($this->compte($verified, $role), 'GET', '/me')->toArray();
+            $me = $this->requete($this->compte($etat, $role), 'GET', '/me')->toArray();
 
             $this->assertContains($role, $me['roles']);
             $this->assertFalse($me['verified']);
@@ -232,22 +240,23 @@ final class EmailNonValideTest extends ApiTestCase
     #[TestDox('Avec un email validé, /me le dit')]
     public function testMeEmailValide(): void
     {
-        $this->assertTrue($this->requete($this->compte(true), 'GET', '/me')->toArray()['verified']);
+        $this->assertTrue($this->requete($this->compte('validé'), 'GET', '/me')->toArray()['verified']);
     }
 
     #[TestDox('Avec un email validé, un modérateur a l’administration des webtoons et un administrateur celle des utilisateurs')]
     public function testAdministrationAvecEmailValide(): void
     {
-        $this->client($this->compte(true, 'ROLE_MODO'))->request('GET', '/webtoons', ['query' => ['mode' => 'admin']]);
+        $this->client($this->compte('validé', 'ROLE_MODO'))->request('GET', '/webtoons', ['query' => ['mode' => 'admin']]);
         $this->assertResponseStatusCodeSame(200);
-        $this->requete($this->compte(true, 'ROLE_ADMIN'), 'GET', '/users');
+        $this->requete($this->compte('validé', 'ROLE_ADMIN'), 'GET', '/users');
         $this->assertResponseStatusCodeSame(200);
     }
 
     #[TestDox('Un administrateur qui valide son email retrouve l’administration et la création dans la même session du site, sans se reconnecter')]
     public function testValidationSansReconnexion(): void
     {
-        $administrateur = $this->compte(false, 'ROLE_ADMIN');
+        $administrateur = $this->compte('en attente', 'ROLE_ADMIN');
+        $adresse = (string) $administrateur->getEmail();
         $navigateur = static::createClient([], ['headers' => ['Accept' => 'application/ld+json']]);
         $connexion = $navigateur->request('POST', '/session/login', ['json' => ['login' => $administrateur->getLogin(), 'password' => 'secret']]);
         $this->assertSame(200, $connexion->getStatusCode());
@@ -257,9 +266,9 @@ final class EmailNonValideTest extends ApiTestCase
         $this->assertSame(403, $navigateur->request('POST', '/webtoons', $creation)->getStatusCode());
 
         // Lien demandé et ouvert ailleurs, comme depuis la boîte mail
-        $this->post(null, '/users/resend-verification', ['email' => $administrateur->getEmail()]);
+        $this->post(null, '/users/resend-verification', ['email' => $adresse]);
         $this->assertResponseStatusCodeSame(204);
-        $this->verifier($this->lienDeVerification((string) $administrateur->getEmail()));
+        $this->verifier($this->lienDeVerification($adresse));
         $this->assertResponseStatusCodeSame(204);
 
         // Le noyau du navigateur garde sinon en mémoire le compte d'avant la validation (SessionSiteTest::me())

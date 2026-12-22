@@ -77,7 +77,7 @@ final class UserVerificationProcessor implements ProcessorInterface
             throw new ConflictHttpException(self::ADRESSE_PRISE, $exception);
         }
 
-        // Comme pour un changement d'email : un lien envoyé à l'ancienne adresse ne doit plus permettre de prendre le compte
+        // Comme pour un retrait de l'email : un lien envoyé à l'ancienne adresse ne doit plus permettre de prendre le compte
         if (null !== $enAttente) {
             $this->resetPasswordRequestRepository->removeRequests($user);
         }

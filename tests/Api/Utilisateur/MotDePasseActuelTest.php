@@ -111,7 +111,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->assertSame(401, $this->connexion('lecteur', self::ACTUEL)->getStatusCode());
     }
 
-    #[TestDox('Nouvel email avec le bon mot de passe actuel : changé, et le lien de vérification part à la nouvelle adresse')]
+    #[TestDox('Nouvel email avec le bon mot de passe actuel : mis en attente, et le lien de vérification part à la nouvelle adresse')]
     public function testNouvelEmailAccepte(): void
     {
         $compte = $this->compte();
@@ -119,8 +119,8 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->patch($compte, '/users/'.$compte->getId(), ['email' => 'nouveau@dramatoons.test', 'currentPassword' => self::ACTUEL]);
 
         $this->assertResponseIsSuccessful();
-        $this->assertJsonContains(['email' => 'nouveau@dramatoons.test']);
-        $this->assertEmailAddressContains($this->mailEnvoye(), 'To', 'nouveau@dramatoons.test');
+        $this->assertJsonContains(['pendingEmail' => 'nouveau@dramatoons.test']);
+        $this->lienDeVerification('nouveau@dramatoons.test');
     }
 
     #[TestDox('Nouveau login avec le bon mot de passe actuel : changé, la session ouverte est coupée, et la connexion se fait avec le nouveau login')]
@@ -209,7 +209,7 @@ final class MotDePasseActuelTest extends ApiTestCase
         $this->patch($administrateur, '/users/'.$compte->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
 
         $this->assertResponseIsSuccessful();
-        $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
+        $this->assertJsonContains(['login' => 'nouveau-login', 'pendingEmail' => 'nouveau@dramatoons.test']);
     }
 
     #[DataProvider('motsDePasseActuelsRefuses')]

@@ -36,7 +36,7 @@ final class EmailValideVoter extends Voter
         $user = $token->getUser();
 
         return $user instanceof User
-            && true === $user->isVerified()
+            && $user->isVerified()
             && $this->accessDecisionManager->decide($token, [self::ROLES[$attribute]]);
     }
 }

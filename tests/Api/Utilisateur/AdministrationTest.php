@@ -73,7 +73,8 @@ final class AdministrationTest extends ApiTestCase
         foreach (['ROLE_MODO', 'ROLE_ADMIN', 'ROLE_USER'] as $role) {
             $this->patch($administrateur, '/users/'.$utilisateur->getId(), ['login' => 'login-'.$role, 'email' => $role.'@dramatoons.test', 'roles' => [$role]]);
             $this->assertResponseIsSuccessful();
-            $this->assertJsonContains(['login' => 'login-'.$role, 'email' => $role.'@dramatoons.test', 'role' => $role]);
+            // L'adresse attend sa validation, comme dans le profil
+            $this->assertJsonContains(['login' => 'login-'.$role, 'email' => $utilisateur->getEmail(), 'pendingEmail' => $role.'@dramatoons.test', 'role' => $role]);
         }
     }
 
@@ -161,15 +162,15 @@ final class AdministrationTest extends ApiTestCase
     #[TestDox('Un administrateur envoie à un utilisateur l’email de mot de passe oublié ou un nouveau lien de vérification')]
     public function testEnvoiDEmailsParUnAdministrateur(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::createOne(['pendingEmail' => 'attente@dramatoons.test']);
         $administrateur = UserFactory::new()->administrateur()->create();
 
         $this->post($administrateur, '/users/forgot-password', ['email' => $utilisateur->getEmail()]);
         $this->assertResponseIsSuccessful();
         $this->jetonDuMail('/reset-password', $utilisateur->getEmail());
 
-        $this->post($administrateur, '/users/resend-verification', ['email' => $utilisateur->getEmail()]);
+        $this->post($administrateur, '/users/resend-verification', ['email' => 'attente@dramatoons.test']);
         $this->assertResponseIsSuccessful();
-        $this->lienDeVerification($utilisateur->getEmail());
+        $this->lienDeVerification('attente@dramatoons.test');
     }
 }
