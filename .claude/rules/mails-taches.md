@@ -6,6 +6,7 @@ paths:
   - "src/Entity/ResetPasswordRequest.php"
   - "src/State/ForgotPasswordProcessor.php"
   - "src/State/ResetPasswordProcessor.php"
+  - "src/State/AnnulationAdresseProcessor.php"
   - "src/State/ResendVerificationProcessor.php"
   - "src/State/UserVerificationProcessor.php"
   - "src/State/UserProcessor.php"
