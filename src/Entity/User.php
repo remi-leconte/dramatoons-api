@@ -4,11 +4,13 @@
 namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
+use App\Dto\MotDePasseFuiteInput;
 use App\Dto\ResendVerificationInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
 use App\State\AnnulationAdresseProcessor;
 use App\State\ForgotPasswordProcessor;
+use App\State\MotDePasseFuiteProcessor;
 use App\State\ResendVerificationProcessor;
 use App\State\ResetPasswordProcessor;
 use App\State\SuppressionCompteProcessor;
@@ -139,6 +141,17 @@ use Symfony\Component\Security\Core\User\UserInterface;
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide le changement de mot de passe via le token.',
                 description: 'Reçoit le token et le nouveau mot de passe, vérifie la validité, et met à jour l\'utilisateur. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/mot-de-passe-fuite',
+            input: MotDePasseFuiteInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:mot_de_passe_fuite']],
+            processor: MotDePasseFuiteProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Nouveau mot de passe imposé à la connexion, quand l\'actuel figure dans une fuite connue.',
+                description: 'Sans session : reçoit `login`, `currentPassword` et `password`. Réponse : 204, sans contenu ; le site se connecte ensuite avec le nouveau mot de passe. Identifiants faux ou compte désactivé : 401 ; nouveau mot de passe refusé ou identique à l\'actuel : 422 ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà).'
             )
         ),
         new Post(
