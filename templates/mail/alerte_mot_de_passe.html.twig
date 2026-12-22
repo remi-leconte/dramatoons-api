@@ -1,3 +1,9 @@
+{% extends 'mail/base.html.twig' %}
+
+{% block apercu %}Le mot de passe de votre compte vient d'être modifié : vérifiez que c'est bien vous.{% endblock %}
+
+{% block contenu %}
 <p>Bonjour {{ login }},</p>
 <p>Le mot de passe de votre compte Dramatoons a été modifié le {{ date|date('d/m/Y à H:i') }} (heure de Paris).</p>
 <p>Si ce n'est pas vous, choisissez tout de suite un nouveau mot de passe par le lien « Mot de passe oublié » de la page de connexion, qui vous sera envoyé à cette adresse.</p>
+{% endblock %}

@@ -6,7 +6,6 @@ use App\State\UserVerificationProcessor;
 use App\Entity\User;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
-use Symfony\Component\Mime\Address;
 use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -30,7 +29,6 @@ final class UserMailer
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
-            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
             ->to($this->adresseAValider($user))
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
@@ -45,7 +43,6 @@ final class UserMailer
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
     {
         $email = (new TemplatedEmail())
-            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
             ->to($this->adresse($user))
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
@@ -92,7 +89,6 @@ final class UserMailer
     private function envoyerAvis(User $user, string $adresse, string $sujet, string $modele, array $contexte = []): void
     {
         $email = (new TemplatedEmail())
-            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
             ->to($adresse)
             ->subject($sujet)
             ->htmlTemplate($modele)

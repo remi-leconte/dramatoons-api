@@ -12,6 +12,7 @@
         "doctrine/doctrine-migrations-bundle": "^4.0.1",
         "doctrine/orm": "^3.8",
         "gesdinet/jwt-refresh-token-bundle": "^3.1",
+        "league/html-to-markdown": "^5.2",
         "lexik/jwt-authentication-bundle": "^3.2",
         "nelmio/cors-bundle": "^2.6",
         "predis/predis": "^3.8.0",
@@ -37,6 +38,7 @@
         "symfony/yaml": "8.2.*",
         "symfonycasts/reset-password-bundle": "^1.26",
         "symfonycasts/verify-email-bundle": "^1.18",
+        "twig/cssinliner-extra": "^3.26",
         "twig/extra-bundle": "^2.12|^3.31",
         "twig/twig": "^2.12|^3.31.1",
         "vich/uploader-bundle": "^3.0"
