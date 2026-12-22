@@ -4,9 +4,13 @@ paths:
   - "src/Validator/**"
   - "src/Dto/ResetPasswordInput.php"
   - "src/Dto/MotDePasseFuiteInput.php"
+  - "src/Dto/SuppressionCompteInput.php"
   - "src/EventListener/MotDePasseFuiteListener.php"
   - "config/packages/framework.yaml"
   - "tests/Api/Utilisateur/ReglesMotDePasseTest.php"
+  - "tests/Api/Utilisateur/MotDePasseActuelTest.php"
+  - "tests/Api/Utilisateur/MotDePasseAccentsTest.php"
+  - "tests/Api/Utilisateur/MotDePasseOublieTest.php"
   - "tests/Api/Utilisateur/AdresseDejaUtiliseeTest.php"
 ---
 # Validation d'un compte
