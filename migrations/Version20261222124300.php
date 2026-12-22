@@ -28,7 +28,10 @@ final class Version20261222124300 extends AbstractMigration
                     OR (COALESCE(autre.updated, '1000-01-01') = COALESCE(suivi.updated, '1000-01-01') AND autre.id > suivi.id))
             SQL);
 
-        // Comme WebtoonUserRepository::updateWebtoonStats() ; le DECIMAL arrondit la moitié comme round() de PHP
+        // Comme WebtoonUserRepository::updateWebtoonStats() ; le DECIMAL arrondit la moitié comme round() de PHP.
+        // Limite acceptée : le cache du listing n'est pas vidé ; pour un webtoon qui avait des doublons, le tri par note et
+        // le total de la bibliothèque peuvent rester périmés jusqu'à la prochaine écriture d'un suivi ou d'un webtoon, au
+        // plus 10 jours
         foreach ($webtoons as $webtoon) {
             $this->addSql(<<<'SQL'
                 UPDATE webtoon SET
