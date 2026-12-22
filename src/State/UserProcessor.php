@@ -6,12 +6,14 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
 use App\Repository\ResetPasswordRequestRepository;
+use App\Repository\UserRepository;
 use App\Security\CoupureSessions;
 use App\Service\UserMailer;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 final class UserProcessor implements ProcessorInterface
 {
@@ -21,7 +23,9 @@ final class UserProcessor implements ProcessorInterface
         private UserPasswordHasherInterface $passwordHasher,
         private UserMailer $userMailer,
         private ResetPasswordRequestRepository $resetPasswordRequestRepository,
-        private CoupureSessions $coupureSessions
+        private CoupureSessions $coupureSessions,
+        private UserRepository $userRepository,
+        private RateLimiterFactoryInterface $tentativeAdresseLimiter
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -44,6 +48,9 @@ final class UserProcessor implements ProcessorInterface
         // Comme la base et UniqueEntity : une adresse qui ne diffère que par les majuscules reste la même, enregistrée telle quelle
         $nouvelleAdresse = null !== $adresseSaisie && ($isNew || null === $ancienneAdresse || mb_strtolower($adresseSaisie) !== mb_strtolower($ancienneAdresse));
         $retrait = !$isNew && null === $adresseSaisie && null !== $ancienneAdresse;
+        // Une adresse déjà prise n'est refusée qu'à un administrateur (GroupesValidationCompte) : les autres reçoivent la même
+        // réponse que pour une adresse libre, mais aucun lien ne part, et son titulaire est prévenu
+        $titulaire = $nouvelleAdresse ? $this->userRepository->findOneBy(['email' => $adresseSaisie]) : null;
         if ($nouvelleAdresse) {
             $data->setEmail($ancienneAdresse);
             $data->setPendingEmail($adresseSaisie);
@@ -85,8 +92,11 @@ final class UserProcessor implements ProcessorInterface
         }
 
         // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
-        if ($nouvelleAdresse) {
+        if ($nouvelleAdresse && null === $titulaire) {
             $this->userMailer->sendVerificationEmail($data);
+        }
+        if (null !== $titulaire && $this->tentativeAdresseLimiter->create((string) $titulaire->getId())->consume()->isAccepted()) {
+            $this->userMailer->sendAvisTentativeAdresse($titulaire);
         }
         if ($nouvelleAdresse && null !== $ancienneAdresse) {
             $this->userMailer->sendAvisChangementAdresse($data, $ancienneAdresse);

@@ -225,20 +225,6 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
-    #[TestDox('Un email déjà pris, même écrit autrement en majuscules, est refusé à l’inscription : 422 « Cette adresse email est déjà utilisée. », un seul compte avec cette adresse')]
-    public function testEmailDejaPrisAutrementEcrit(): void
-    {
-        UserFactory::createOne(['email' => 'pris@dramatoons.test']);
-
-        $reponse = $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'PRIS@dramatoons.test', 'plainPassword' => self::MOT_DE_PASSE]);
-
-        $this->assertSame(422, $reponse->getStatusCode());
-        $violations = array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath');
-        $this->assertSame('Cette adresse email est déjà utilisée.', $violations['email'] ?? null);
-        $this->assertNull(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']));
-        $this->assertSame(1, static::getContainer()->get(UserRepository::class)->count(['email' => 'pris@dramatoons.test']));
-    }
-
     #[TestDox('La base refuse elle-même deux comptes de même email, et accepte plusieurs comptes sans email')]
     public function testUniciteEnBase(): void
     {

@@ -28,6 +28,7 @@ abstract class ApiTestCase extends BaseApiTestCase
         // Les tentatives de connexion sont comptées par IP dans Redis, qui survit d'un test à l'autre : toutes les
         // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
         static::getContainer()->get('cache.limiteur_connexion')->clear();
+        static::getContainer()->get('cache.limiteur_tentative_adresse')->clear();
         BaseDesFuitesSimulee::reinitialiser();
         ServeurMailsSimule::reinitialiser();
         MiseEnFileSimulee::reinitialiser();

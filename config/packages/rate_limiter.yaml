@@ -20,12 +20,20 @@ framework:
             limit: 50
             interval: '1 hour'
             cache_pool: cache.limiteur_connexion
+        # Email au titulaire d'une adresse saisie par un autre compte : au plus un toutes les 20 min par titulaire
+        tentative_adresse:
+            policy: token_bucket
+            limit: 1
+            rate: { interval: '20 minutes' }
+            cache_pool: cache.limiteur_tentative_adresse
 
     cache:
         pools:
             # Pool à part, que les tests vident avant chacun d'eux. Limite acceptée (workspace#7) : sous pression
             # mémoire, Redis peut évincer un compteur (allkeys-lru en prod), qui redonne quelques essais avant la fin de la minute
             cache.limiteur_connexion:
+                adapter: cache.adapter.redis
+            cache.limiteur_tentative_adresse:
                 adapter: cache.adapter.redis
 
 services:

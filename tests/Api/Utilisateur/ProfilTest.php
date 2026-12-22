@@ -106,7 +106,7 @@ final class ProfilTest extends ApiTestCase
         $this->assertNotSame('nouveau mot de passe', static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())->getPassword());
     }
 
-    #[TestDox('Le login et l’email restent uniques à la modification : 422')]
+    #[TestDox('Le login reste unique à la modification : 422')]
     public function testUnicite(): void
     {
         $autre = UserFactory::createOne();
@@ -115,10 +115,6 @@ final class ProfilTest extends ApiTestCase
         $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => $autre->getLogin(), 'currentPassword' => 'ancien']);
         $this->assertSame(422, $reponse->getStatusCode());
         $this->assertSame(['login' => 'Ce nom d\'utilisateur est déjà utilisé.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
-
-        $reponse = $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => $autre->getEmail(), 'currentPassword' => 'ancien']);
-        $this->assertSame(422, $reponse->getStatusCode());
-        $this->assertSame(['email' => 'Cette adresse email est déjà utilisée.'], array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath'));
     }
 
     #[TestDox('Un utilisateur ne peut changer ni son rôle, ni l’état de son compte, ni la vérification de son email')]

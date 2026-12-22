@@ -65,6 +65,11 @@ final class UserMailer
         $this->envoyerAvis($user, $adresseRetiree, 'Votre adresse email a été retirée de votre compte', 'mail/avis_retrait_adresse.html.twig');
     }
 
+    public function sendAvisTentativeAdresse(User $titulaire): void
+    {
+        $this->envoyerAvis($titulaire, $this->adresse($titulaire), 'Tentative d\'utilisation de votre adresse email', 'mail/avis_tentative_adresse.html.twig');
+    }
+
     private function envoyerAvis(User $user, string $adresse, string $sujet, string $modele): void
     {
         $email = (new TemplatedEmail())
