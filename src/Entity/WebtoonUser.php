@@ -10,6 +10,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\QueryParameter;
 use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
+use App\State\WebtoonUserCreateProcessor;
 use App\State\WebtoonUserCreateProvider;
 use App\Repository\WebtoonUserRepository;
 use Doctrine\ORM\Mapping as ORM;
@@ -18,6 +19,7 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: WebtoonUserRepository::class)]
+#[ORM\UniqueConstraint(name: 'suivi_unique', columns: ['user_id', 'webtoon_id'])]
 #[ORM\HasLifecycleCallbacks]
 #[UniqueEntity(
     fields: ['reader', 'webtoon'],
@@ -48,7 +50,8 @@ use Symfony\Component\Validator\Constraints as Assert;
             denormalizationContext: ['groups' => ['webtoon_user:write', 'webtoon_user:create']],
             normalizationContext: ['groups' => ['webtoon:read'], 'skip_null_values' => false],
             read: true,
-            provider: WebtoonUserCreateProvider::class
+            provider: WebtoonUserCreateProvider::class,
+            processor: WebtoonUserCreateProcessor::class
         ),
         new Patch(
             security: "object.getReader() == user",

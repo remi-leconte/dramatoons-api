@@ -48,13 +48,14 @@ docker compose exec php composer test                             # tests PHPUni
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserCreateProvider` : suivi à créer par `POST /webtoon_users` (`read: true`), dont `reader` est déjà l'utilisateur courant quand API Platform le remplit et le valide ;
+  - `WebtoonUserCreateProcessor` : enregistrement de `POST /webtoon_users`, répond 409 quand l'index `suivi_unique` refuse un doublon (créations simultanées) ;
   - `UserProcessor` : hache le mot de passe, met l'adresse saisie en attente (`.claude/rules/mails-taches.md`) et en file son mail de vérification (ou, pour une adresse déjà validée par un autre compte, l'email de tentative à son titulaire) et l'avis à l'ancienne, les alertes de mot de passe et de login, répond 409 quand l'index unique refuse un doublon (requêtes simultanées), coupe les sessions (ci-dessous) ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`), `AnnulationAdresseProcessor` : actions sur un compte ;
   - `MeProvider` : `/me` ;
   - `SuppressionCompteProcessor` : suppression de son propre compte, une fois le mot de passe actuel vérifié, par `UserDeleteProcessor` ;
   - `UserDeleteProcessor` : à la suppression d'un compte, supprime ses webtoons dépubliés que personne d'autre ne suit et donne les autres au compte « Utilisateur supprimé » (`User::DELETED_USER_LOGIN`, lui-même non supprimable).
 - `src/Validator/` : `NouveauMotDePasse`, les règles d'un mot de passe choisi (règle « compte » 9), sur `plainPassword` de `User` et `ResetPasswordInput` : longueur, puis `MotDePasseNonFuite`, la contrainte `NotCompromisedPassword` de Symfony interrogée par le client HTTP `base_des_fuites.client` (délais dans `framework.yaml`), qui accepte sans vérifier quand la base ne répond pas et le note dans le canal `securite`. `MotDePasseActuel` : `UserPassword` de Symfony, dont chaque essai compte dans le limiteur de la connexion (`.claude/rules/sessions.md`) ; `MotDePasseActuelExige`, sur `User`, l'applique à `currentPassword` quand le propriétaire change son mot de passe, son email ou son login.
-- `src/Repository/UserRepository.php` : `upgradePassword()` (`PasswordUpgraderInterface`), que Symfony appelle après une connexion réussie (`/login`, `/session/login`) pour réenregistrer un hash dont le réglage est plus ancien que celui du hasher `natif`.
+- `src/Repository/UserRepository.php` : `.claude/rules/sessions.md`.
 - Envoi d'une couverture (`multipart`) : `.claude/rules/couverture.md`.
 - `src/Serializer/` :
   - `WebtoonNormalizer` : ajoute `canEdit` à chaque webtoon lu : vrai pour le créateur d'un webtoon dépublié que personne d'autre ne suit (`Webtoon::isEditableByCreator()`), quel que soit son rôle et même sans email validé (le front affiche alors les commandes et renvoie au profil ; `WEBTOON_EDIT` refuse) ; les seuls droits de modérateur ou d'administrateur ne le rendent jamais vrai, car hors administration ils n'ont que les droits d'un utilisateur ;
@@ -81,7 +82,7 @@ docker compose exec php composer test                             # tests PHPUni
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : `EMAIL_VALIDE`. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | Opération de `Webtoon` : webtoon lu par API Platform (404), `WEBTOON_EDIT` (403). Multipart `file` (groupe `webtoon:cover`), JPEG ≤ 1 Mo (422), nom unique à chaque envoi. Réponse 200 : `image` seulement (groupe `webtoon:cover:read`, plus les clés JSON-LD) |
 | `/webtoon_titles` | Liste : `MODO_EMAIL_VALIDE` (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
-| `/webtoon_users` (sans `PUT`) | Liste : `MODO_EMAIL_VALIDE` (filtres `reader`, `webtoon`). Détail : le lecteur ou `MODO_EMAIL_VALIDE`. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
+| `/webtoon_users` (sans `PUT`) | Liste : `MODO_EMAIL_VALIDE` (filtres `reader`, `webtoon`). Détail : le lecteur ou `MODO_EMAIL_VALIDE`. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création ; unique par couple (index `suivi_unique`), création simultanée : 409. Un suivi vide est refusé (422) : le front le supprime |
 
 Filtres de relation de `/webtoon_users` et `/webtoon_titles` : `.claude/rules/filtres.md`.
 
