@@ -52,7 +52,7 @@ final class MotDePasseFuiteTest extends ApiTestCase
     }
 
     #[DataProvider('connexions')]
-    #[TestDox('Connexion $_dataName avec un mot de passe fuité : refusée (403, message), sans session ni jeton')]
+    #[TestDox('Connexion $_dataName avec un mot de passe fuité : refusée (403, message, type « mot-de-passe-fuite »), sans session ni jeton')]
     public function testConnexionRefusee(string $ou): void
     {
         $this->compte();
@@ -60,7 +60,7 @@ final class MotDePasseFuiteTest extends ApiTestCase
         $reponse = $this->seConnecter($ou, 'lecteur', self::FUITE);
 
         $this->assertSame(403, $reponse->getStatusCode());
-        $this->assertSame(['code' => 403, 'message' => self::MESSAGE], $reponse->toArray(false));
+        $this->assertSame(['code' => 403, 'message' => self::MESSAGE, 'type' => 'mot-de-passe-fuite'], $reponse->toArray(false));
         $this->assertArrayNotHasKey('www-authenticate', $reponse->getHeaders(false));
         foreach ($reponse->getHeaders(false)['set-cookie'] ?? [] as $cookie) {
             $this->assertStringStartsWith('REMEMBERME=deleted;', $cookie, 'Aucun cookie de session ni « se souvenir de moi »');

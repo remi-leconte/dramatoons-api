@@ -9,9 +9,9 @@ use App\Security\MotDePasseTapeBadge;
 use App\Validator\MotDePasseNonFuite;
 use Lexik\Bundle\JWTAuthenticationBundle\Event\AuthenticationFailureEvent;
 use Lexik\Bundle\JWTAuthenticationBundle\Events;
-use Lexik\Bundle\JWTAuthenticationBundle\Response\JWTAuthenticationFailureResponse;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Authenticator\Passport\Credentials\PasswordCredentials;
@@ -67,7 +67,7 @@ final class MotDePasseFuiteListener
         throw new MotDePasseFuiteException();
     }
 
-    // 403 et non le 401 de Lexik : le site doit le distinguer d'un mauvais mot de passe
+    // 403 et non le 401 de Lexik, même corps {code, message} que les autres refus, plus le type que lit le site
     #[AsEventListener(event: Events::AUTHENTICATION_FAILURE)]
     public function repondre(AuthenticationFailureEvent $event): void
     {
@@ -76,8 +76,10 @@ final class MotDePasseFuiteListener
             return;
         }
 
-        $reponse = new JWTAuthenticationFailureResponse($exception->getMessageKey(), Response::HTTP_FORBIDDEN);
-        $reponse->headers->remove('WWW-Authenticate');
-        $event->setResponse($reponse);
+        $event->setResponse(new JsonResponse([
+            'code' => Response::HTTP_FORBIDDEN,
+            'message' => $exception->getMessageKey(),
+            'type' => MotDePasseFuiteException::TYPE,
+        ], Response::HTTP_FORBIDDEN));
     }
 }

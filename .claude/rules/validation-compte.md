@@ -2,6 +2,11 @@
 paths:
   - "src/Entity/User.php"
   - "src/Validator/**"
+  - "src/Dto/ResetPasswordInput.php"
+  - "src/Dto/MotDePasseFuiteInput.php"
+  - "src/EventListener/MotDePasseFuiteListener.php"
+  - "config/packages/framework.yaml"
+  - "tests/Api/Utilisateur/ReglesMotDePasseTest.php"
   - "tests/Api/Utilisateur/AdresseDejaUtiliseeTest.php"
 ---
 # Validation d'un compte

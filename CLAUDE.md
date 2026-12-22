@@ -72,7 +72,7 @@ docker compose exec php composer test                             # tests PHPUni
 ## Endpoints
 | Endpoint | Droits et particularités |
 | --- | --- |
-| `POST /session/login` `{login, password}` (JSON) | Site : pose les cookies de session et « se souvenir de moi », renvoie `user {id, login, roles, verified}`, sans jeton. Refus : 401 `{code, message}`, comme `/login` ; mot de passe fuité : 403 ; trop d'essais : 429 |
+| `POST /session/login` `{login, password}` (JSON) | Site : pose les cookies de session et « se souvenir de moi », renvoie `user {id, login, roles, verified}`, sans jeton. Refus : 401 `{code, message}`, comme `/login` ; mot de passe fuité : 403 avec `type` `mot-de-passe-fuite` ; trop d'essais : 429 |
 | `POST /session/logout` | Site : détruit la session, efface les cookies, 204 |
 | `POST /login` `{login, password}` | Extension : renvoie `token`, `refresh_token`, `user {id, login, roles}`. Refus : 401 `{code, message}` ; mot de passe fuité : 403 (message affiché par l'extension) ; trop d'essais : 429 |
 | `POST /token/refresh` `{refresh_token}` | Nouveau `token` et nouveau `refresh_token` ; l'ancien n'est plus valable |
