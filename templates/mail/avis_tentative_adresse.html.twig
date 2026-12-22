@@ -1,0 +1,10 @@
+{% extends 'mail/base.html.twig' %}
+
+{% block apercu %}Quelqu'un a voulu utiliser cette adresse pour un autre compte ; le vôtre n'a pas changé.{% endblock %}
+
+{% block contenu %}
+<p>Bonjour {{ login }},</p>
+<p>Quelqu'un vient d'essayer d'utiliser cette adresse email pour un autre compte Dramatoons. Elle reste celle de votre compte, qui n'a pas changé.</p>
+<p>Si c'est vous, vous avez déjà un compte : connectez-vous avec votre nom d'utilisateur, {{ login }}, ou utilisez le lien « Mot de passe oublié » de la page de connexion.</p>
+<p>Si ce n'est pas vous, vous pouvez ignorer ce message.</p>
+{% endblock %}

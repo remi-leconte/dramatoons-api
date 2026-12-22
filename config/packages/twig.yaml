@@ -1,6 +1,11 @@
 # yaml-language-server: $schema=../schema.json
 twig:
     file_name_pattern: '*.twig'
+    # Les dates des emails sont lues par des lecteurs en France
+    date:
+        timezone: Europe/Paris
+    globals:
+        frontend_url: '%env(FRONTEND_URL)%'
 
 when@test:
     twig:

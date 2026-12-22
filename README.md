@@ -49,7 +49,7 @@ docker compose exec php php bin/console app:test-data                         # 
 
 L'API répond alors sur http://localhost:8081, et sa documentation OpenAPI sur http://localhost:8081/docs.
 
-`app:test-data` crée des comptes `test-…` pour chaque rôle et chaque état de compte (mot de passe `test-password`), et des webtoons `[TEST] …` qui couvrent chaque cas de publication et de suivi. Il supprime et recrée ces données à chaque lancement.
+`app:test-data` crée des comptes `test-…` pour chaque rôle et chaque état de compte (mot de passe `test-password`), et des webtoons `[TEST] …` qui couvrent chaque cas de publication et de suivi. Il supprime et recrée ces données à chaque lancement. Le mot de passe `test-password` figure exprès dans la base des mots de passe fuités : la première connexion d'un compte `test-…` demande d'en choisir un nouveau sur le site, et l'extension refuse la connexion tant qu'il n'est pas changé. Relancer `app:test-data` lui rend `test-password`.
 
 ## Qualité
 

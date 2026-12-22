@@ -36,15 +36,19 @@ final class CommandesTest extends ApiTestCase
         return $testeur->execute([]);
     }
 
-    #[TestDox('app:create-admin crée le premier administrateur, qui peut se connecter')]
+    #[TestDox('app:create-admin crée le premier administrateur, une seule fois : il peut se connecter, et son adresse attend sa validation')]
     public function testCreationDuPremierAdministrateur(): void
     {
         $_SERVER['INITIAL_ADMIN_EMAIL'] = 'admin@dramatoons.test';
         $_SERVER['INITIAL_ADMIN_PASSWORD'] = 'secret';
 
         $this->assertSame(Command::SUCCESS, $this->lancer('app:create-admin'));
+        $this->assertSame(Command::SUCCESS, $this->lancer('app:create-admin'));
 
-        $administrateur = static::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'admin@dramatoons.test']);
+        $administrateurs = static::getContainer()->get(UserRepository::class)->findBy(['pendingEmail' => 'admin@dramatoons.test']);
+        $this->assertCount(1, $administrateurs);
+        $administrateur = $administrateurs[0];
+        $this->assertNull($administrateur->getEmail());
         $this->assertSame('ROLE_ADMIN', $administrateur->getRole());
         $this->connexion($administrateur->getLogin(), 'secret');
         $this->assertResponseIsSuccessful();

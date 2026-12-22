@@ -6,16 +6,21 @@ use App\State\UserVerificationProcessor;
 use App\Entity\User;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Bridge\Twig\Mime\TemplatedEmail;
-use Symfony\Component\Mime\Address;
 use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Psr\Clock\ClockInterface;
 
 final class UserMailer
 {
+    // Écrit dans chaque mail, pas en en-tête par défaut de mailer.yaml, qui ne s'ajoute qu'à l'envoi : un mail en file
+    // garde ainsi son expéditeur, même envoyé par le worker d'une version précédente
+    private const EXPEDITEUR = 'Dramatoons <contact@dramatoons.ovh>';
+
     public function __construct(
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
+        private ClockInterface $clock,
         #[Autowire(env: 'FRONTEND_URL')]
         private string $frontendUrl
     ) {}
@@ -28,7 +33,7 @@ final class UserMailer
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
-            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
+            ->from(self::EXPEDITEUR)
             ->to($this->adresseAValider($user))
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
@@ -43,7 +48,7 @@ final class UserMailer
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
     {
         $email = (new TemplatedEmail())
-            ->from(new Address('noreply@dramatoons.ovh', 'Dramatoons'))
+            ->from(self::EXPEDITEUR)
             ->to($this->adresse($user))
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
@@ -51,6 +56,50 @@ final class UserMailer
                 'login' => $user->getLogin(),
                 'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
+
+        $this->mailer->send($email);
+    }
+
+    public function sendAvisChangementAdresse(User $user, string $ancienneAdresse): void
+    {
+        $this->envoyerAvis($user, $ancienneAdresse, 'Demande de changement de votre adresse email', 'mail/avis_changement_adresse.html.twig');
+    }
+
+    public function sendAvisRetraitAdresse(User $user, string $adresseRetiree): void
+    {
+        $this->envoyerAvis($user, $adresseRetiree, 'Votre adresse email a été retirée de votre compte', 'mail/avis_retrait_adresse.html.twig');
+    }
+
+    public function sendAvisTentativeAdresse(User $titulaire): void
+    {
+        $this->envoyerAvis($titulaire, $this->adresse($titulaire), 'Tentative d\'utilisation de votre adresse email', 'mail/avis_tentative_adresse.html.twig');
+    }
+
+    // La date est lue ici, au changement : le worker rend le modèle plus tard, après un nouvel essai
+    public function sendAlerteMotDePasse(User $user): void
+    {
+        $this->envoyerAvis($user, $this->adresse($user), 'Votre mot de passe a été modifié', 'mail/alerte_mot_de_passe.html.twig', ['date' => $this->clock->now()]);
+    }
+
+    public function sendAlerteLogin(User $user, bool $parUnAdministrateur): void
+    {
+        $this->envoyerAvis($user, $this->adresse($user), 'Votre nom d\'utilisateur a été modifié', 'mail/alerte_login.html.twig', [
+            'date' => $this->clock->now(),
+            'parUnAdministrateur' => $parUnAdministrateur,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $contexte
+     */
+    private function envoyerAvis(User $user, string $adresse, string $sujet, string $modele, array $contexte = []): void
+    {
+        $email = (new TemplatedEmail())
+            ->from(self::EXPEDITEUR)
+            ->to($adresse)
+            ->subject($sujet)
+            ->htmlTemplate($modele)
+            ->context(['login' => $user->getLogin()] + $contexte);
 
         $this->mailer->send($email);
     }

@@ -28,6 +28,7 @@ abstract class ApiTestCase extends BaseApiTestCase
         // Les tentatives de connexion sont comptées par IP dans Redis, qui survit d'un test à l'autre : toutes les
         // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
         static::getContainer()->get('cache.limiteur_connexion')->clear();
+        static::getContainer()->get('cache.limiteur_tentative_adresse')->clear();
         BaseDesFuitesSimulee::reinitialiser();
         ServeurMailsSimule::reinitialiser();
         MiseEnFileSimulee::reinitialiser();
@@ -84,7 +85,8 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Changements d'un compte qui écrivent son email, donc envoient un lien de vérification, et coupent des sessions :
+     * Changements d'un compte qui lui demandent une nouvelle adresse, donc envoient un lien de vérification à celle-ci et un
+     * avis à l'ancienne, et coupent des sessions :
      * fait par un administrateur, changement (le titulaire y ajoute son mot de passe actuel), extension coupée (lu par
      * CoupureSessionsTest seulement, les autres tests l'ignorent).
      *
@@ -96,6 +98,17 @@ abstract class ApiTestCase extends BaseApiTestCase
         yield 'le titulaire change son email et son login' => [false, ['email' => 'nouvelle@dramatoons.test', 'login' => 'nouveau-login'], true];
         yield 'un administrateur change l’email et désactive le compte' => [true, ['email' => 'nouvelle@dramatoons.test', 'publish' => false], true];
         yield 'un administrateur change l’email et le rôle' => [true, ['email' => 'nouvelle@dramatoons.test', 'roles' => ['ROLE_MODO']], false];
+    }
+
+    /**
+     * Mails qu'envoie un changement de changementsAvecEmail() : le lien à la nouvelle adresse, l'avis à l'ancienne, et une
+     * alerte par nouveau mot de passe ou nouveau login.
+     *
+     * @param array<string, mixed> $modification
+     */
+    protected static function mailsDuChangement(array $modification): int
+    {
+        return 2 + \count(array_intersect_key($modification, ['plainPassword' => true, 'login' => true]));
     }
 
     /**
@@ -155,12 +168,25 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
+     * Seul mail envoyé à cette adresse par la dernière requête, qui a pu en envoyer d'autres ailleurs (avis à l'ancienne adresse).
+     */
+    protected function mailA(string $destinataire): Email
+    {
+        $mails = array_values(array_filter(
+            $this->mailsEnvoyes(),
+            fn (Email $mail) => \in_array(strtolower($destinataire), array_map(fn ($adresse) => strtolower($adresse->getAddress()), $mail->getTo()), true)
+        ));
+        $this->assertCount(1, $mails, 'Un seul mail attendu pour '.$destinataire);
+
+        return $mails[0];
+    }
+
+    /**
+     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé à ce destinataire par la dernière requête.
      */
     protected function lienDeVerification(string $destinataire): string
     {
-        $mail = $this->mailEnvoye();
-        $this->assertEmailAddressContains($mail, 'To', $destinataire);
+        $mail = $this->mailA($destinataire);
         // Le lien mène au front, pas à /users/verify de l'API
         $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '#');
         $this->assertSame(1, preg_match('#href="'.$front.'/verify\?([^"]+)"#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien vers /verify du front');

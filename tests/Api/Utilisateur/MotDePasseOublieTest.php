@@ -87,9 +87,9 @@ final class MotDePasseOublieTest extends ApiTestCase
     public function testLiensIndependants(): void
     {
         // Lien de vérification puis lien de mot de passe oublié
-        $premier = UserFactory::createOne(['verified' => false]);
-        $this->post(null, '/users/resend-verification', ['email' => $premier->getEmail()]);
-        $verification = $this->lienDeVerification($premier->getEmail());
+        $premier = UserFactory::createOne(['pendingEmail' => 'attente-1@dramatoons.test']);
+        $this->post(null, '/users/resend-verification', ['email' => 'attente-1@dramatoons.test']);
+        $verification = $this->lienDeVerification('attente-1@dramatoons.test');
         $reinitialisation = $this->demanderLien($premier->getEmail());
 
         parse_str($verification, $parametres);
@@ -101,10 +101,10 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->assertResponseIsSuccessful('Demander un lien de mot de passe oublié n’invalide pas le lien de vérification');
 
         // Lien de mot de passe oublié puis lien de vérification
-        $second = UserFactory::createOne(['verified' => false]);
+        $second = UserFactory::createOne(['pendingEmail' => 'attente-2@dramatoons.test']);
         $reinitialisation = $this->demanderLien($second->getEmail());
-        $this->post(null, '/users/resend-verification', ['email' => $second->getEmail()]);
-        $this->lienDeVerification($second->getEmail());
+        $this->post(null, '/users/resend-verification', ['email' => 'attente-2@dramatoons.test']);
+        $this->lienDeVerification('attente-2@dramatoons.test');
 
         $this->post(null, '/users/reset-password', ['token' => $reinitialisation, 'password' => 'nouveau mot de passe']);
         $this->assertResponseIsSuccessful('Redemander un lien de vérification n’invalide pas le lien de mot de passe oublié');
@@ -164,17 +164,17 @@ final class MotDePasseOublieTest extends ApiTestCase
     }
 
     /**
-     * @return iterable<string, array{bool, array<string, string>}>
+     * @return iterable<string, array{bool, array<string, ?string>}>
      */
     public static function modificationsDuCompte(): iterable
     {
-        yield 'le titulaire change son email' => [false, ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']];
+        yield 'le titulaire retire son email' => [false, ['email' => null, 'currentPassword' => 'secret']];
         yield 'le titulaire change son mot de passe' => [false, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret']];
-        yield 'un administrateur change l’email' => [true, ['email' => 'nouvelle@dramatoons.test']];
+        yield 'un administrateur retire l’email' => [true, ['email' => null]];
     }
 
     /**
-     * @param array<string, string> $modification
+     * @param array<string, ?string> $modification
      */
     #[DataProvider('modificationsDuCompte')]
     #[TestDox('Quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
@@ -194,7 +194,7 @@ final class MotDePasseOublieTest extends ApiTestCase
      * @param array<string, mixed> $modification
      */
     #[DataProvider('changementsAvecEmail')]
-    #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, les liens de mot de passe oublié déjà envoyés deviennent inutilisables : 404')]
+    #[TestDox('Pendant une panne de l’envoi des mails, quand $_dataName, les liens de mot de passe oublié suivent la règle : un nouveau mot de passe les rend inutilisables (404), une nouvelle adresse les garde jusqu’à sa validation')]
     public function testPanneDesMailsInvalideLesLiens(bool $parUnAdministrateur, array $modification, bool $extensionCoupee): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
@@ -203,10 +203,10 @@ final class MotDePasseOublieTest extends ApiTestCase
 
         $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $parUnAdministrateur ? $modification : $modification + ['currentPassword' => 'secret']);
         $this->assertResponseIsSuccessful();
-        $this->assertMailsGardesDeCote(1);
+        $this->assertMailsGardesDeCote(self::mailsDuChangement($modification));
 
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'autre mot de passe']);
-        $this->assertResponseStatusCodeSame(404);
+        $this->assertResponseStatusCodeSame(isset($modification['plainPassword']) ? 404 : 204);
     }
 
     #[TestDox('Un changement de login seul garde valables les liens de mot de passe oublié')]

@@ -40,7 +40,7 @@ class CreateDeletedUserCommand extends Command
 
         // Vérifier si le compte existe déjà
         $repository = $this->em->getRepository(User::class);
-        if ($repository->findOneBy(['login' => self::LOGIN]) || $repository->findOneBy(['email' => self::EMAIL])) {
+        if ($repository->findOneBy(['login' => self::LOGIN]) || $repository->findOneBy(['email' => self::EMAIL]) || $repository->findOneBy(['pendingEmail' => self::EMAIL])) {
             $io->warning(sprintf('Le compte « %s » existe déjà.', self::LOGIN));
             return Command::SUCCESS;
         }
@@ -48,7 +48,8 @@ class CreateDeletedUserCommand extends Command
         // Création du compte
         $user = new User();
         $user->setLogin(self::LOGIN);
-        $user->setEmail(self::EMAIL);
+        // Jamais validée : ce compte ne se connecte pas
+        $user->setPendingEmail(self::EMAIL);
         $user->setPublish(false);
         $user->setPassword($this->hasher->hashPassword($user, $password));
 

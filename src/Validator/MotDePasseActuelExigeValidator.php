@@ -35,8 +35,9 @@ final class MotDePasseActuelExigeValidator extends ConstraintValidator
             return;
         }
 
+        // Groupe explicite : celui en cours est « User », celui de la séquence de GroupesValidationCompte, que cette contrainte n'a pas
         $this->context->getValidator()->inContext($this->context)
             ->atPath('currentPassword')
-            ->validate($compte->getCurrentPassword(), new MotDePasseActuel());
+            ->validate($compte->getCurrentPassword(), new MotDePasseActuel(), 'Default');
     }
 }

@@ -32,14 +32,15 @@ final class CompteTest extends ApiTestCase
         return static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)->findOneBy(['refreshToken' => $jeton]);
     }
 
-    #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, email non vérifié')]
+    #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, adresse en attente de validation et pas encore d’email')]
     public function testInscription(): void
     {
         $this->inscription([]);
 
         $this->assertResponseStatusCodeSame(201);
         $utilisateur = $this->utilisateur('nouveau');
-        $this->assertSame('nouveau@dramatoons.test', $utilisateur->getEmail());
+        $this->assertNull($utilisateur->getEmail());
+        $this->assertSame('nouveau@dramatoons.test', $utilisateur->getPendingEmail());
         $this->assertSame('ROLE_USER', $utilisateur->getRole());
         $this->assertTrue($utilisateur->isPublish());
         $this->assertFalse($utilisateur->isVerified());
@@ -126,15 +127,12 @@ final class CompteTest extends ApiTestCase
         }
     }
 
-    #[TestDox('Le login et l’email sont uniques : 422')]
-    public function testInscriptionLoginEtEmailUniques(): void
+    #[TestDox('Le login est unique : 422')]
+    public function testInscriptionLoginUnique(): void
     {
-        UserFactory::createOne(['login' => 'pris', 'email' => 'pris@dramatoons.test']);
+        UserFactory::createOne(['login' => 'pris']);
 
         $this->inscription(['login' => 'pris']);
-        $this->assertResponseStatusCodeSame(422);
-
-        $this->inscription(['email' => 'pris@dramatoons.test']);
         $this->assertResponseStatusCodeSame(422);
     }
 

@@ -37,8 +37,8 @@ class CreateAdminCommand extends Command
         }
 
         // Vérifier si l'utilisateur existe déjà
-        $existingUser = $this->em->getRepository(User::class)->findOneBy(['email' => $email]);
-        if ($existingUser) {
+        $repository = $this->em->getRepository(User::class);
+        if ($repository->findOneBy(['login' => 'admintemp']) || $repository->findOneBy(['email' => $email]) || $repository->findOneBy(['pendingEmail' => $email])) {
             $io->warning(sprintf('L\'administrateur %s existe déjà.', $email));
             return Command::SUCCESS;
         }
@@ -46,7 +46,8 @@ class CreateAdminCommand extends Command
         // Création de l'admin
         $admin = new User();
         $admin->setLogin('admintemp');
-        $admin->setEmail($email);
+        // En attente, comme toute adresse saisie : il la valide depuis son profil
+        $admin->setPendingEmail($email);
         $admin->setRoles(['ROLE_ADMIN']);
         $admin->setPassword($this->hasher->hashPassword($admin, $password));
 

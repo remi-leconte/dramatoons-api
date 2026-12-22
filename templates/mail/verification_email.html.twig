@@ -1,3 +1,10 @@
+{% extends 'mail/base.html.twig' %}
+
+{% block apercu %}Confirmez cette adresse pour l'utiliser sur votre compte Dramatoons.{% endblock %}
+
+{% block contenu %}
 <p>Bonjour {{ login }},</p>
-<p>Cliquez ici pour valider votre adresse email : <a href="{{ lien }}">{{ lien }}</a></p>
+<p>Pour valider votre adresse email, cliquez sur ce bouton :</p>
+{{ include('mail/_bouton.html.twig', {texte: 'Valider mon adresse', lien: lien}) }}
 <p>Si vous n'avez pas créé de compte sur Dramatoons ni changé votre adresse email, ignorez cet email.</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends 'mail/base.html.twig' %}
+
+{% block apercu %}Une nouvelle adresse a été demandée pour votre compte : vérifiez que c'est bien vous.{% endblock %}
+
+{% block contenu %}
+<p>Bonjour {{ login }},</p>
+<p>Une demande de changement de l'adresse email de votre compte Dramatoons vient d'être faite. Cette adresse reste celle de votre compte tant que la nouvelle n'a pas été validée.</p>
+<p>Si ce n'est pas vous, changez votre mot de passe : cela annule la demande. Vous pouvez le faire depuis votre profil, ou par le lien « Mot de passe oublié » de la page de connexion, qui vous sera envoyé à cette adresse.</p>
+{% endblock %}

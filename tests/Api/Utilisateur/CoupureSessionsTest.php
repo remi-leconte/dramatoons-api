@@ -92,7 +92,7 @@ final class CoupureSessionsTest extends ApiTestCase
         } else {
             $this->patchAvecSession($premiere['token'], $utilisateur, $modification + ['currentPassword' => 'secret']);
         }
-        $this->assertMailsGardesDeCote(1);
+        $this->assertMailsGardesDeCote(self::mailsDuChangement($modification));
 
         foreach ([$premiere, $seconde] as $session) {
             $extensionCoupee ? $this->assertSessionCoupee($session) : $this->assertSessionActive($session);

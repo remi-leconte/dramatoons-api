@@ -21,7 +21,7 @@ final class SessionController
             'id' => $user->getId(),
             'login' => $user->getUserIdentifier(),
             'roles' => $user->getRoles(),
-            'verified' => true === $user->isVerified(),
+            'verified' => $user->isVerified(),
         ]]);
     }
 

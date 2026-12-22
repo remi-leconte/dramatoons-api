@@ -29,6 +29,17 @@ final class UserFactory extends PersistentObjectFactory
         ];
     }
 
+    protected function initialize(): static
+    {
+        // Comme la migration de reprise : un compte non validé n'a pas d'email, son adresse attend sa validation (fiche 0015)
+        return $this->afterInstantiate(function (User $user, array $attributes): void {
+            if (false === ($attributes['verified'] ?? true) && null !== $user->getEmail()) {
+                $user->setPendingEmail($user->getPendingEmail() ?? $user->getEmail());
+                $user->setEmail(null);
+            }
+        });
+    }
+
     public function moderateur(): self
     {
         return $this->with(['roles' => ['ROLE_MODO']]);

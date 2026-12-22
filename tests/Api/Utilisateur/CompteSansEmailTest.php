@@ -186,29 +186,35 @@ final class CompteSansEmailTest extends ApiTestCase
     }
 
     #[DataProvider('auteursDuRetrait')]
-    #[TestDox('Après un retrait de l’email $_dataName, les liens envoyés à l’adresse retirée ne servent plus : vérification et mot de passe oublié en 404, compte non vérifié')]
+    #[TestDox('Après un retrait de l’email $_dataName, l’adresse en attente est retirée aussi, leurs liens ne servent plus (vérification et mot de passe oublié en 404), le compte n’est plus validé, et l’adresse retirée reçoit un avis')]
     public function testLiensDeLAdresseRetiree(bool $parUnAdministrateur): void
     {
-        $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test', 'verified' => false]);
-        $this->post(null, '/users/resend-verification', ['email' => 'retire@dramatoons.test']);
-        $lien = $this->lienDeVerification('retire@dramatoons.test');
+        $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
+        $this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']);
+        $lien = $this->lienDeVerification('attente@dramatoons.test');
         $this->post(null, '/users/forgot-password', ['email' => 'retire@dramatoons.test']);
         $jeton = $this->jetonDuMail('/reset-password', 'retire@dramatoons.test');
 
         $parUnAdministrateur ? $this->retirerParUnAdministrateur($compte) : $this->retirerParLeTitulaire($compte);
         $this->assertResponseStatusCodeSame(200);
+        $avis = $this->mailEnvoye();
+        $this->assertEmailAddressContains($avis, 'To', 'retire@dramatoons.test');
+        $this->assertEmailSubjectContains($avis, 'Votre adresse email a été retirée de votre compte');
+        $this->assertEmailHtmlBodyContains($avis, 'Si ce n\'est pas vous, connectez-vous, changez votre mot de passe, puis remettez votre adresse depuis votre profil.');
 
         $this->assertSame(404, $this->verifier($lien)->getStatusCode());
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe tout neuf']);
         $this->assertResponseStatusCodeSame(404);
-        $this->assertFalse($this->relire($compte->getId())->isVerified());
+        $relu = $this->relire($compte->getId());
+        $this->assertFalse($relu->isVerified());
+        $this->assertNull($relu->getPendingEmail());
         $this->assertSame(200, $this->connexion($compte->getLogin(), self::MOT_DE_PASSE)->getStatusCode());
     }
 
     #[TestDox('Après un retrait de l’email, une demande de mot de passe oublié ou de lien de vérification pour l’adresse retirée : 204, aucun mail')]
     public function testDemandesPourLAdresseRetiree(): void
     {
-        $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test', 'verified' => false]);
+        $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test']);
         $this->retirerParLeTitulaire($compte);
         $this->assertResponseStatusCodeSame(200);
 
@@ -217,20 +223,6 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->post(null, '/users/resend-verification', ['email' => 'retire@dramatoons.test']);
         $this->assertResponseStatusCodeSame(204);
         $this->assertCount(0, $this->mailsEnvoyes());
-    }
-
-    #[TestDox('Un email déjà pris, même écrit autrement en majuscules, est refusé à l’inscription : 422 « Cette adresse email est déjà utilisée. », un seul compte avec cette adresse')]
-    public function testEmailDejaPrisAutrementEcrit(): void
-    {
-        UserFactory::createOne(['email' => 'pris@dramatoons.test']);
-
-        $reponse = $this->post(null, '/users', ['login' => 'nouveau', 'email' => 'PRIS@dramatoons.test', 'plainPassword' => self::MOT_DE_PASSE]);
-
-        $this->assertSame(422, $reponse->getStatusCode());
-        $violations = array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath');
-        $this->assertSame('Cette adresse email est déjà utilisée.', $violations['email'] ?? null);
-        $this->assertNull(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']));
-        $this->assertSame(1, static::getContainer()->get(UserRepository::class)->count(['email' => 'pris@dramatoons.test']));
     }
 
     #[TestDox('La base refuse elle-même deux comptes de même email, et accepte plusieurs comptes sans email')]
@@ -249,7 +241,7 @@ final class CompteSansEmailTest extends ApiTestCase
      */
     public static function autresInscriptions(): iterable
     {
-        yield 'même email' => [['login' => 'autre', 'email' => 'meme@dramatoons.test'], 'meme@dramatoons.test'];
+        // Pas de cas « même email » : l'adresse saisie attend sa validation, et plusieurs comptes peuvent l'attendre (fiche 0015)
         yield 'même login' => [['login' => 'nouveau', 'email' => 'autre@dramatoons.test'], 'nouveau'];
     }
 
@@ -286,14 +278,14 @@ final class CompteSansEmailTest extends ApiTestCase
 
         $this->assertSame(409, $reponse->getStatusCode());
         $corps = $reponse->getContent(false);
-        $this->assertSame('Ce login ou cet email vient d’être pris par un autre compte.', $reponse->toArray(false)['detail']);
+        $this->assertSame('Ce login vient d’être pris par un autre compte.', $reponse->toArray(false)['detail']);
         foreach (['SQLSTATE', 'INSERT', $valeurEnDouble] as $fuite) {
             $this->assertStringNotContainsString($fuite, $corps);
         }
         $this->assertTrue($journal->hasWarningThatContains('ConflictHttpException'));
         $this->assertFalse($journal->hasCriticalRecords());
         $this->assertFalse($journal->hasErrorRecords());
-        $this->assertNull(static::getContainer()->get(UserRepository::class)->findOneBy(['email' => 'meme@dramatoons.test', 'login' => 'nouveau']));
+        $this->assertNull(static::getContainer()->get(UserRepository::class)->findOneBy(['pendingEmail' => 'meme@dramatoons.test', 'login' => 'nouveau']));
         $this->assertSame(1, static::getContainer()->get(UserRepository::class)->count([]));
     }
 
@@ -334,7 +326,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->assertSame(200, $this->connexion('lecteur', 'nouveau mot de passe tout neuf')->getStatusCode());
     }
 
-    #[TestDox('Un compte sans email ajoute une adresse avec son mot de passe actuel : enregistrée, non vérifiée, lien envoyé, qui vérifie l’adresse')]
+    #[TestDox('Un compte sans email ajoute une adresse avec son mot de passe actuel : en attente, lien envoyé, qui en fait l’email du compte, validé')]
     public function testAjoutDUnEmail(): void
     {
         $compte = $this->sansEmail();
@@ -343,9 +335,10 @@ final class CompteSansEmailTest extends ApiTestCase
 
         $this->assertResponseIsSuccessful();
         $lien = $this->lienDeVerification('ajoute@dramatoons.test');
-        $this->assertSame('ajoute@dramatoons.test', $this->relire($compte->getId())->getEmail());
+        $this->assertSame('ajoute@dramatoons.test', $this->relire($compte->getId())->getPendingEmail());
         $this->assertFalse($this->relire($compte->getId())->isVerified());
         $this->assertSame(204, $this->verifier($lien)->getStatusCode());
+        $this->assertSame('ajoute@dramatoons.test', $this->relire($compte->getId())->getEmail());
         $this->assertTrue($this->relire($compte->getId())->isVerified());
     }
 

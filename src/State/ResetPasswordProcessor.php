@@ -8,6 +8,7 @@ use App\Dto\ResetPasswordInput;
 use App\Entity\User;
 use App\Security\CoupureSessions;
 use App\Security\LimiteurConnexion;
+use App\Service\UserMailer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -29,6 +30,7 @@ final class ResetPasswordProcessor implements ProcessorInterface
         private readonly CoupureSessions $coupureSessions,
         #[Autowire(service: 'app.limiteur_connexion')]
         private readonly LimiteurConnexion $limiteurConnexion,
+        private readonly UserMailer $userMailer,
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -45,10 +47,13 @@ final class ResetPasswordProcessor implements ProcessorInterface
         // Supprime toutes les demandes du compte : aucun autre lien envoyé ne reste valable
         $this->resetPasswordHelper->removeResetRequest((string) $data->token);
         $user->setPassword($this->passwordHasher->hashPassword($user, (string) $data->password));
+        // Comme depuis le profil : une adresse demandée par quelqu'un qui aurait eu accès au compte ne doit plus se valider
+        $user->setPendingEmail(null);
 
         $this->entityManager->flush();
         $this->coupureSessions->couperToutes($user);
         $this->limiteurConnexion->debloquerLogin($user->getUserIdentifier());
+        $this->userMailer->sendAlerteMotDePasse($user);
 
         return null;
     }
