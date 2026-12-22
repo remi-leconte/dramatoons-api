@@ -50,9 +50,9 @@ jobs:
             exit 0
           fi
           {
-            echo "| Paquet | Gravité | Faille |"
-            echo "| --- | --- | --- |"
-            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | [\(.title // "sans titre" | gsub("\\|"; "\\|"))](\(.link)) |"' audit.json
+            echo "| Paquet | Gravité | Faille | Lien |"
+            echo "| --- | --- | --- | --- |"
+            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | \(.title // "sans titre" | gsub("\\s+"; " ") | gsub("\\|"; "\\|")) | \(.link // "") |"' audit.json
           } >>"$GITHUB_STEP_SUMMARY"
           decompte=$(jq -r '[.advisories[][] | .severity // "inconnue"] | group_by(.) | map("\(length) \(.[0])") | join(", ")' audit.json)
           echo "::warning title=Failles::$total ($decompte)"
