@@ -81,7 +81,7 @@ docker compose exec php composer test                             # tests PHPUni
 | `/webtoons` | `GET` d'un webtoon : `WEBTOON_VIEW`. `POST` : `EMAIL_VALIDE`. `PATCH`, `DELETE` : `WEBTOON_EDIT`. `creator` (auteur du `POST`) et `image` (seulement via `/cover`) ne sont pas modifiables par le client ; `title` : un nouveau titre, ou un titre de ce webtoon (sinon 403) |
 | `POST /webtoons/{id}/cover` | Opération de `Webtoon` : webtoon lu par API Platform (404), `WEBTOON_EDIT` (403). Multipart `file` (groupe `webtoon:cover`), JPEG ≤ 1 Mo (422), nom unique à chaque envoi. Réponse 200 : `image` seulement (groupe `webtoon:cover:read`, plus les clés JSON-LD) |
 | `/webtoon_titles` | Liste : `MODO_EMAIL_VALIDE` (filtres `id`, `title`, `webtoon`). Le reste suit les droits du webtoon du titre |
-| `/webtoon_users` (sans `PUT`) | Liste : `MODO_EMAIL_VALIDE` (filtres `reader`, `webtoon`). Détail : le lecteur ou `MODO_EMAIL_VALIDE`. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création. Un suivi vide est refusé (422) : le front le supprime |
+| `/webtoon_users` (sans `PUT`) | Liste : `MODO_EMAIL_VALIDE` (filtres `reader`, `webtoon`). Détail : le lecteur ou `MODO_EMAIL_VALIDE`. `PATCH`, `DELETE` : le lecteur. `POST` : `WEBTOON_VIEW` sur le webtoon. `reader` et `webtoon` sont fixés à la création ; unique par couple (index `suivi_unique`), création simultanée : 409. Un suivi vide est refusé (422) : le front le supprime |
 
 Filtres de relation de `/webtoon_users` et `/webtoon_titles` : `.claude/rules/filtres.md`.
 

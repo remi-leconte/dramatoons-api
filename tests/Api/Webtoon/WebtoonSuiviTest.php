@@ -66,14 +66,17 @@ final class WebtoonSuiviTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(422);
     }
 
-    #[TestDox('Un utilisateur ne peut suivre un webtoon qu’une fois : 422')]
+    #[TestDox('Un utilisateur ne peut suivre un webtoon qu’une fois : 422 « Vous suivez déjà ce webtoon. », et le premier suivi reste seul')]
     public function testSuiviEnDouble(): void
     {
         $suivi = WebtoonUserFactory::createOne(['webtoon' => WebtoonFactory::new()->publie()]);
 
-        $this->post($suivi->getReader(), '/webtoon_users', ['webtoon' => '/webtoons/'.$suivi->getWebtoon()->getId(), 'state' => 'pause']);
+        $reponse = $this->post($suivi->getReader(), '/webtoon_users', ['webtoon' => '/webtoons/'.$suivi->getWebtoon()->getId(), 'state' => 'pause']);
 
         $this->assertResponseStatusCodeSame(422);
+        $this->assertSame('Vous suivez déjà ce webtoon.', $reponse->toArray(false)['violations'][0]['message']);
+        $this->assertSame([['state' => 'reading']], static::getContainer()->get('doctrine')->getConnection()
+            ->fetchAllAssociative('SELECT state FROM webtoon_user WHERE user_id = ? AND webtoon_id = ?', [$suivi->getReader()->getId(), $suivi->getWebtoon()->getId()]));
     }
 
     #[TestDox('Le lecteur modifie son suivi, mais ne peut pas le vider (le front le supprime) : 422')]
