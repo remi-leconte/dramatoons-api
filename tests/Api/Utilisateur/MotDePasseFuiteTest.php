@@ -301,7 +301,7 @@ final class MotDePasseFuiteTest extends ApiTestCase
     }
 
     #[DataProvider('identifiantsRefuses')]
-    #[TestDox('Changement refusé, $_dataName : 401, le mot de passe ne change pas')]
+    #[TestDox('Changement refusé, $_dataName : 401 sans en-tête WWW-Authenticate, le mot de passe ne change pas')]
     public function testIdentifiantsRefuses(string $login, string $actuel, array $attributs, string $message): void
     {
         $this->compte(self::FUITE, $attributs);
@@ -310,6 +310,7 @@ final class MotDePasseFuiteTest extends ApiTestCase
 
         $this->assertSame(401, $reponse->getStatusCode());
         $this->assertSame($message, $reponse->toArray(false)['detail']);
+        $this->assertArrayNotHasKey('www-authenticate', $reponse->getHeaders(false));
         $this->assertCount(0, $this->mailsEnvoyes());
         $this->assertSame(401, $this->connexion('lecteur', self::NOUVEAU)->getStatusCode(), 'Le nouveau mot de passe n’a pas été enregistré');
     }

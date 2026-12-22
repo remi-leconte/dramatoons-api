@@ -14,8 +14,9 @@ use App\Service\UserMailer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
-use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -54,10 +55,10 @@ final class MotDePasseFuiteProcessor implements ProcessorInterface
 
         $user = $this->userRepository->findOneBy(['login' => (string) $data->login]);
         if (null === $user || !$this->passwordHasher->isPasswordValid($user, (string) $data->currentPassword)) {
-            throw new UnauthorizedHttpException('', 'Identifiants incorrects.');
+            throw new HttpException(Response::HTTP_UNAUTHORIZED, 'Identifiants incorrects.');
         }
         if (!$user->isPublish()) {
-            throw new UnauthorizedHttpException('', 'Votre compte a été désactivé.');
+            throw new HttpException(Response::HTTP_UNAUTHORIZED, 'Votre compte a été désactivé.');
         }
 
         // Comparé au hash, pas à la base des fuites : refusé même quand celle-ci ne répond pas
@@ -75,6 +76,7 @@ final class MotDePasseFuiteProcessor implements ProcessorInterface
         $this->resetPasswordRequestRepository->removeRequests($user);
         $this->coupureSessions->couperToutes($user);
         $this->limiteurConnexion->reset($requete);
+        // UserMailer refuse un compte sans adresse, qui passe par ici mais jamais par le lien de mot de passe oublié
         if (null !== $user->getEmail()) {
             $this->userMailer->sendAlerteMotDePasse($user);
         }
