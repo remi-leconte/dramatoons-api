@@ -92,8 +92,7 @@ final class CoupureSessionsTest extends ApiTestCase
         } else {
             $this->patchAvecSession($premiere['token'], $utilisateur, $modification + ['currentPassword' => 'secret']);
         }
-        // Le lien à la nouvelle adresse et l'avis à l'ancienne
-        $this->assertMailsGardesDeCote(2);
+        $this->assertMailsGardesDeCote(self::mailsDuChangement($modification));
 
         foreach ([$premiere, $seconde] as $session) {
             $extensionCoupee ? $this->assertSessionCoupee($session) : $this->assertSessionActive($session);

@@ -14,6 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 
 final class UserProcessor implements ProcessorInterface
 {
@@ -25,7 +26,8 @@ final class UserProcessor implements ProcessorInterface
         private ResetPasswordRequestRepository $resetPasswordRequestRepository,
         private CoupureSessions $coupureSessions,
         private UserRepository $userRepository,
-        private RateLimiterFactoryInterface $tentativeAdresseLimiter
+        private RateLimiterFactoryInterface $tentativeAdresseLimiter,
+        private Security $security
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
@@ -103,6 +105,15 @@ final class UserProcessor implements ProcessorInterface
         }
         if ($retrait) {
             $this->userMailer->sendAvisRetraitAdresse($data, $ancienneAdresse);
+        }
+        if (null !== $data->getEmail()) {
+            if ($passwordChanged) {
+                $this->userMailer->sendAlerteMotDePasse($data);
+            }
+            if ($loginChanged) {
+                $auteur = $this->security->getUser();
+                $this->userMailer->sendAlerteLogin($data, !$auteur instanceof User || $auteur->getId() !== $data->getId());
+            }
         }
 
         return $result;

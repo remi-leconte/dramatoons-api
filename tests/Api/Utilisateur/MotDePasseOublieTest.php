@@ -203,8 +203,7 @@ final class MotDePasseOublieTest extends ApiTestCase
 
         $this->patch($parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur, '/users/'.$utilisateur->getId(), $parUnAdministrateur ? $modification : $modification + ['currentPassword' => 'secret']);
         $this->assertResponseIsSuccessful();
-        // Le lien à la nouvelle adresse et l'avis à l'ancienne
-        $this->assertMailsGardesDeCote(2);
+        $this->assertMailsGardesDeCote(self::mailsDuChangement($modification));
 
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'autre mot de passe']);
         $this->assertResponseStatusCodeSame(isset($modification['plainPassword']) ? 404 : 204);
