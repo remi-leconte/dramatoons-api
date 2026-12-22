@@ -27,7 +27,7 @@ class TestDataCommand extends Command
     public const TITLE_PREFIX = '[TEST] ';
     public const PASSWORD = 'test-password';
 
-    /** login => [rôle, compte actif, email vérifié] */
+    /** login => [rôle, compte actif, email vérifié (sinon, l'adresse du compte attend sa validation)] */
     private const USERS = [
         'test-admin' => ['ROLE_ADMIN', true, true],
         'test-modo' => ['ROLE_MODO', true, true],
@@ -39,7 +39,7 @@ class TestDataCommand extends Command
         'test-en-attente' => ['ROLE_USER', true, true],
     ];
 
-    /** login => adresse en attente de validation, qu'aucune page ne crée encore */
+    /** login => adresse en attente de validation, en plus de l'email validé du compte */
     private const ADRESSES_EN_ATTENTE = [
         'test-en-attente' => 'test-en-attente-nouvelle@dramatoons.test',
     ];
@@ -170,11 +170,12 @@ class TestDataCommand extends Command
         foreach (self::USERS as $login => [$role, $publish, $verified]) {
             $user = new User();
             $user->setLogin($login);
-            $user->setEmail($login . '@dramatoons.test');
+            $adresse = $login . '@dramatoons.test';
+            $user->setEmail($verified ? $adresse : null);
             $user->setRoles([$role]);
             $user->setPublish($publish);
             $user->setVerified($verified);
-            $user->setPendingEmail(self::ADRESSES_EN_ATTENTE[$login] ?? null);
+            $user->setPendingEmail($verified ? self::ADRESSES_EN_ATTENTE[$login] ?? null : $adresse);
             $user->setPassword($this->hasher->hashPassword($user, self::PASSWORD));
 
             $this->em->persist($user);

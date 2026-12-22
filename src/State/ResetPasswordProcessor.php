@@ -45,6 +45,8 @@ final class ResetPasswordProcessor implements ProcessorInterface
         // Supprime toutes les demandes du compte : aucun autre lien envoyé ne reste valable
         $this->resetPasswordHelper->removeResetRequest((string) $data->token);
         $user->setPassword($this->passwordHasher->hashPassword($user, (string) $data->password));
+        // Comme depuis le profil : une adresse demandée par quelqu'un qui aurait eu accès au compte ne doit plus se valider
+        $user->setPendingEmail(null);
 
         $this->entityManager->flush();
         $this->coupureSessions->couperToutes($user);

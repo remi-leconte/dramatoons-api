@@ -33,7 +33,7 @@ final class MeProvider implements ProviderInterface
             total: $this->webtoonRepository->countLibrary($user),
             username: $user->getUserIdentifier(),
             roles: array_values($user->getRoles()),
-            verified: true === $user->isVerified(),
+            verified: $user->isVerified(),
         );
     }
 }

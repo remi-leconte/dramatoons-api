@@ -22,7 +22,7 @@ final class ProfilTest extends ApiTestCase
     }
 
     #[DataProvider('roles')]
-    #[TestDox('Un $_dataName modifie son login, son email et son mot de passe')]
+    #[TestDox('Un $_dataName modifie son login, son email (mis en attente, et gardé en attente malgré le nouveau mot de passe enregistré avec lui) et son mot de passe')]
     public function testModificationDuProfil(string $role): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create(['roles' => [$role]]);
@@ -30,7 +30,8 @@ final class ProfilTest extends ApiTestCase
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test', 'plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'ancien']);
 
         $this->assertResponseIsSuccessful();
-        $this->assertJsonContains(['login' => 'nouveau-login', 'email' => 'nouveau@dramatoons.test']);
+        // Enregistrée avec le nouveau mot de passe, la nouvelle adresse reste en attente
+        $this->assertJsonContains(['login' => 'nouveau-login', 'email' => $utilisateur->getEmail(), 'pendingEmail' => 'nouveau@dramatoons.test']);
         $this->connexion('nouveau-login', 'nouveau mot de passe');
         $this->assertResponseIsSuccessful();
     }

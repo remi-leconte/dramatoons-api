@@ -32,14 +32,15 @@ final class CompteTest extends ApiTestCase
         return static::getContainer()->get('doctrine')->getRepository(RefreshToken::class)->findOneBy(['refreshToken' => $jeton]);
     }
 
-    #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, email non vérifié')]
+    #[TestDox('Un visiteur crée un compte : rôle utilisateur, compte actif, adresse en attente de validation et pas encore d’email')]
     public function testInscription(): void
     {
         $this->inscription([]);
 
         $this->assertResponseStatusCodeSame(201);
         $utilisateur = $this->utilisateur('nouveau');
-        $this->assertSame('nouveau@dramatoons.test', $utilisateur->getEmail());
+        $this->assertNull($utilisateur->getEmail());
+        $this->assertSame('nouveau@dramatoons.test', $utilisateur->getPendingEmail());
         $this->assertSame('ROLE_USER', $utilisateur->getRole());
         $this->assertTrue($utilisateur->isPublish());
         $this->assertFalse($utilisateur->isVerified());

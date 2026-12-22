@@ -7,6 +7,7 @@ use App\Dto\ForgotPasswordInput;
 use App\Dto\ResendVerificationInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
+use App\State\AnnulationAdresseProcessor;
 use App\State\ForgotPasswordProcessor;
 use App\State\ResendVerificationProcessor;
 use App\State\ResetPasswordProcessor;
@@ -103,6 +104,20 @@ use Symfony\Component\Security\Core\User\UserInterface;
             )
         ),
         new Post(
+            uriTemplate: '/users/{id}/annulation-adresse',
+            input: false,
+            output: false,
+            read: true,
+            status: 204,
+            security: 'object == user',
+            securityMessage: "Seul l'utilisateur propriétaire de ce compte peut annuler son adresse en attente.",
+            processor: AnnulationAdresseProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Annule l\'adresse en attente de son propre compte.',
+                description: 'Sans corps ni mot de passe actuel. Réponse : 204, sans contenu, même sans adresse en attente ; le lien envoyé à l\'adresse annulée ne la valide plus.'
+            )
+        ),
+        new Post(
             uriTemplate: '/users/forgot-password',
             input: ForgotPasswordInput::class,
             output: false,
@@ -132,7 +147,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
-                description: 'Envoie un nouveau lien de vérification si l\'adresse a un compte dont l\'email n\'est pas encore vérifié et qui n\'attend pas une autre adresse, ou à chaque compte qui attend cette adresse si aucun compte ne l\'a déjà. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+                description: 'Envoie un nouveau lien de vérification à chaque compte qui attend cette adresse, si aucun compte ne l\'a déjà. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
             )
         ),
         new Post(
@@ -165,8 +180,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Groups(['user:read:owner', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
     private ?string $email = null;
 
-    // Seule la version suivante l'écrira : celle-ci sait déjà l'afficher et la valider, pour qu'un retour arrière ne la perde pas.
-    // Pas unique : plusieurs comptes peuvent attendre la même adresse
+    // Pas unique : plusieurs comptes peuvent attendre la même adresse ; la première validée devient leur email (fiche 0015)
     #[ORM\Column(length: 180, nullable: true)]
     #[Groups(['user:read:owner'])]
     private ?string $pendingEmail = null;
@@ -212,8 +226,8 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Groups(['user:read:owner', 'user:patch:admin'])]
     private ?bool $publish = true;
 
+    // Encore écrit pour la version précédente, qui en tire les droits ; celle-ci les tire de l'email, toujours validé
     #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => false])]
-    #[Groups(['user:read:owner'])]
     private ?bool $verified = null;
 
     #[ORM\Column(name: 'lastLogin', type: 'datetime_immutable', nullable: true)]
@@ -456,9 +470,10 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
         return $this;
     }
 
-    public function isVerified(): ?bool
+    #[Groups(['user:read:owner'])]
+    public function isVerified(): bool
     {
-        return $this->verified;
+        return null !== $this->email;
     }
 
     public function setVerified(bool $verified): static

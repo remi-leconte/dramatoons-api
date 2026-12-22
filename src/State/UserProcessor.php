@@ -38,39 +38,37 @@ final class UserProcessor implements ProcessorInterface
             $data->setPlainPassword(null);
         }
 
-        // Vérification du changement d'email
-        $emailChanged = false;
-        if (!$isNew && $previousData instanceof User) {
-            if ($previousData->getEmail() !== $data->getEmail()) {
-                $emailChanged = true;
-            }
+        // L'adresse saisie ne devient l'email qu'à l'ouverture de son lien (fiche 0015) ; un retrait reste immédiat
+        $adresseSaisie = $data->getEmail();
+        $ancienneAdresse = $previousData instanceof User ? $previousData->getEmail() : null;
+        // Comme la base et UniqueEntity : une adresse qui ne diffère que par les majuscules reste la même, enregistrée telle quelle
+        $nouvelleAdresse = null !== $adresseSaisie && ($isNew || null === $ancienneAdresse || mb_strtolower($adresseSaisie) !== mb_strtolower($ancienneAdresse));
+        $retrait = !$isNew && null === $adresseSaisie && null !== $ancienneAdresse;
+        if ($nouvelleAdresse) {
+            $data->setEmail($ancienneAdresse);
+            $data->setPendingEmail($adresseSaisie);
+        } elseif ($retrait || ($passwordChanged && null !== $data->getPendingEmail())) {
+            // Un nouveau mot de passe écarte une adresse demandée par quelqu'un qui aurait eu accès au compte
+            $data->setPendingEmail(null);
         }
 
         $deactivated = $previousData instanceof User && $previousData->isPublish() && !$data->isPublish();
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
-        // Une adresse enregistrée directement remplace celle en attente, dont le lien ne doit plus la valider
-        if ($emailChanged) {
-            $data->setPendingEmail(null);
-        }
-
-        // Ici et non à l'envoi du lien : une adresse retirée n'en reçoit aucun, et le compte ne doit pas rester validé
-        if ($isNew || $emailChanged) {
-            $data->setVerified(false);
-        }
+        $data->setVerified(null !== $data->getEmail());
 
         // On persiste en BDD via le processeur d'API Platform
         try {
             $result = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
         } catch (UniqueConstraintViolationException $exception) {
-            // Deux requêtes simultanées passent toutes deux UniqueEntity, et l'index refuse la seconde.
-            // Le message de la base, qui cite la requête, ne doit pas partir dans la réponse
-            throw new ConflictHttpException('Ce login ou cet email vient d’être pris par un autre compte.', $exception);
+            // Deux requêtes simultanées passent toutes deux UniqueEntity, et l'index refuse la seconde (l'email n'est écrit
+            // qu'à la validation). Le message de la base, qui cite la requête, ne doit pas partir dans la réponse
+            throw new ConflictHttpException('Ce login vient d’être pris par un autre compte.', $exception);
         }
 
-        // Un lien de mot de passe oublié déjà envoyé, peut-être à l'ancienne adresse, ne doit plus permettre de prendre le compte
-        if ($emailChanged || $passwordChanged) {
+        // Un lien de mot de passe oublié déjà envoyé à l'adresse retirée ne doit plus permettre de prendre le compte
+        if ($retrait || $passwordChanged) {
             $this->resetPasswordRequestRepository->removeRequests($data);
         }
 
@@ -87,8 +85,14 @@ final class UserProcessor implements ProcessorInterface
         }
 
         // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
-        if (($isNew || $emailChanged) && null !== $data->getEmail()) {
+        if ($nouvelleAdresse) {
             $this->userMailer->sendVerificationEmail($data);
+        }
+        if ($nouvelleAdresse && null !== $ancienneAdresse) {
+            $this->userMailer->sendAvisChangementAdresse($data, $ancienneAdresse);
+        }
+        if ($retrait) {
+            $this->userMailer->sendAvisRetraitAdresse($data, $ancienneAdresse);
         }
 
         return $result;
