@@ -1,3 +1,10 @@
+{% extends 'mail/base.html.twig' %}
+
+{% block apercu %}Choisissez un nouveau mot de passe avec le lien de ce message.{% endblock %}
+
+{% block contenu %}
 <p>Bonjour {{ login }},</p>
-<p>Cliquez ici pour changer votre mot de passe : <a href="{{ lien }}">{{ lien }}</a></p>
+<p>Pour changer votre mot de passe, cliquez sur ce bouton :</p>
+{{ include('mail/_bouton.html.twig', {texte: 'Changer mon mot de passe', lien: lien}) }}
 <p>Ce lien n'est valable qu'une fois. Si vous n'avez pas demandé à changer votre mot de passe, ignorez cet email.</p>
+{% endblock %}
