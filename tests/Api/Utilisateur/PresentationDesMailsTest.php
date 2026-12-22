@@ -6,6 +6,7 @@ use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Symfony\Component\Mime\Email;
 
 #[TestDox('Présentation commune des mails : expéditeur, phrase d’aperçu, logo, phrase de fin, liens du pied, version texte, bouton')]
@@ -25,7 +26,10 @@ final class PresentationDesMailsTest extends ApiTestCase
         yield 'nom d’utilisateur modifié' => ['alerteLogin', 'Votre nom d\'utilisateur a changé : utilisez le nouveau pour vous connecter.'];
     }
 
-    private function envoyer(string $mail): Email
+    /**
+     * Fait la requête qui met le mail en file, et rend son destinataire.
+     */
+    private function declencher(string $mail): string
     {
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
         $modifier = fn (array $donnees) => $this->patch($compte, '/users/'.$compte->getId(), $donnees + ['currentPassword' => 'secret']);
@@ -42,7 +46,12 @@ final class PresentationDesMailsTest extends ApiTestCase
         };
         $this->assertResponseIsSuccessful();
 
-        return $this->mailA('verification' === $mail ? 'nouveau@dramatoons.test' : 'lecteur@dramatoons.test');
+        return 'verification' === $mail ? 'nouveau@dramatoons.test' : 'lecteur@dramatoons.test';
+    }
+
+    private function envoyer(string $mail): Email
+    {
+        return $this->mailA($this->declencher($mail));
     }
 
     private function frontend(): string
@@ -68,6 +77,24 @@ final class PresentationDesMailsTest extends ApiTestCase
         $this->assertStringContainsString('<a href="'.$front.'/profile"', $html);
         $this->assertStringContainsString('<a href="'.$front.'/privacy"', $html);
         $this->assertStringContainsString('border-top: 2px solid #e50914', $html);
+    }
+
+    #[DataProvider('mails')]
+    #[TestDox('Le mail $_dataName part dans la file avec son expéditeur, pour qu’un worker d’une version précédente puisse l’envoyer')]
+    public function testExpediteurEnFile(string $mail, string $apercu): void
+    {
+        $this->declencher($mail);
+
+        $expediteurs = [];
+        foreach (static::getContainer()->get('messenger.transport.async')->get() as $enveloppe) {
+            $message = $enveloppe->getMessage();
+            $this->assertInstanceOf(SendEmailMessage::class, $message);
+            $email = $message->getMessage();
+            $this->assertInstanceOf(Email::class, $email);
+            $expediteurs[] = array_map(fn ($adresse) => [$adresse->getName(), $adresse->getAddress()], $email->getFrom());
+        }
+        $this->assertNotEmpty($expediteurs);
+        $this->assertSame(array_fill(0, \count($expediteurs), [['Dramatoons', 'contact@dramatoons.ovh']]), $expediteurs);
     }
 
     #[DataProvider('mails')]

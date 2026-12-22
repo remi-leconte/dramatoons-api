@@ -13,6 +13,10 @@ use Psr\Clock\ClockInterface;
 
 final class UserMailer
 {
+    // Écrit dans chaque mail, pas en en-tête par défaut de mailer.yaml, qui ne s'ajoute qu'à l'envoi : un mail en file
+    // garde ainsi son expéditeur, même envoyé par le worker d'une version précédente
+    private const EXPEDITEUR = 'Dramatoons <contact@dramatoons.ovh>';
+
     public function __construct(
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
@@ -29,6 +33,7 @@ final class UserMailer
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
+            ->from(self::EXPEDITEUR)
             ->to($this->adresseAValider($user))
             ->subject('Validez votre adresse email')
             ->htmlTemplate('mail/verification_email.html.twig')
@@ -43,6 +48,7 @@ final class UserMailer
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
     {
         $email = (new TemplatedEmail())
+            ->from(self::EXPEDITEUR)
             ->to($this->adresse($user))
             ->subject('Réinitialisation de votre mot de passe')
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
@@ -89,6 +95,7 @@ final class UserMailer
     private function envoyerAvis(User $user, string $adresse, string $sujet, string $modele, array $contexte = []): void
     {
         $email = (new TemplatedEmail())
+            ->from(self::EXPEDITEUR)
             ->to($adresse)
             ->subject($sujet)
             ->htmlTemplate($modele)
