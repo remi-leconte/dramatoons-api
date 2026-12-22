@@ -305,6 +305,18 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertCount(1, $this->mailsEnvoyes());
     }
 
+    #[DataProvider('auteurs')]
+    #[TestDox('La même adresse retapée $_dataName avec d’autres majuscules n’est pas une nouvelle adresse : enregistrée telle quelle, toujours validée, sans lien ni avis, et l’adresse en attente reste')]
+    public function testMemeAdresseAvecDAutresMajuscules(bool $parUnAdministrateur): void
+    {
+        $compte = UserFactory::new()->avecMotDePasse('secret')->create(['email' => 'lecteur@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
+
+        $this->modifier($compte, $parUnAdministrateur, ['email' => 'Lecteur@Dramatoons.test']);
+
+        $this->assertCount(0, $this->mailsEnvoyes());
+        $this->assertSame(['email' => 'Lecteur@Dramatoons.test', 'pending_email' => 'attente@dramatoons.test', 'verified' => 1], $this->enBase($compte->getId()));
+    }
+
     #[TestDox('Le mot de passe oublié demandé avec une adresse en attente répond comme d’habitude (204), sans aucun mail')]
     public function testMotDePasseOublieAvecUneAdresseEnAttente(): void
     {

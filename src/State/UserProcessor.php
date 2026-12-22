@@ -41,7 +41,8 @@ final class UserProcessor implements ProcessorInterface
         // L'adresse saisie ne devient l'email qu'à l'ouverture de son lien (fiche 0015) ; un retrait reste immédiat
         $adresseSaisie = $data->getEmail();
         $ancienneAdresse = $previousData instanceof User ? $previousData->getEmail() : null;
-        $nouvelleAdresse = null !== $adresseSaisie && ($isNew || $adresseSaisie !== $ancienneAdresse);
+        // Comme la base et UniqueEntity : une adresse qui ne diffère que par les majuscules reste la même, enregistrée telle quelle
+        $nouvelleAdresse = null !== $adresseSaisie && ($isNew || null === $ancienneAdresse || mb_strtolower($adresseSaisie) !== mb_strtolower($ancienneAdresse));
         $retrait = !$isNew && null === $adresseSaisie && null !== $ancienneAdresse;
         if ($nouvelleAdresse) {
             $data->setEmail($ancienneAdresse);
