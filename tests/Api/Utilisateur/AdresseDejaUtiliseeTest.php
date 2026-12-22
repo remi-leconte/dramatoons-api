@@ -180,6 +180,23 @@ final class AdresseDejaUtiliseeTest extends ApiTestCase
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
+    #[TestDox('Une adresse déjà utilisée qui redevient libre, par le retrait de son titulaire, reçoit le lien redemandé et se valide comme toute adresse en attente')]
+    public function testAdresseRedevenueLibre(): void
+    {
+        $titulaire = $this->titulaire();
+        $this->inscription('nouveau', 'prise@dramatoons.test');
+        $this->assertResponseStatusCodeSame(201);
+        $this->patch($titulaire, '/users/'.$titulaire->getId(), ['email' => null, 'currentPassword' => self::MOT_DE_PASSE]);
+        $this->assertResponseIsSuccessful();
+
+        $this->post(null, '/users/resend-verification', ['email' => 'prise@dramatoons.test']);
+        $this->verifier($this->lienDeVerification('prise@dramatoons.test'));
+
+        $this->assertResponseStatusCodeSame(204);
+        $nouveau = static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']);
+        $this->assertSame(['email' => 'prise@dramatoons.test', 'pending_email' => null], array_intersect_key($this->enBase($nouveau->getId()), ['email' => 0, 'pending_email' => 0]));
+    }
+
     #[TestDox('Inscription avec une adresse déjà utilisée et un login pris : seul le refus du login, aucun compte créé, aucun email')]
     public function testLoginPris(): void
     {
