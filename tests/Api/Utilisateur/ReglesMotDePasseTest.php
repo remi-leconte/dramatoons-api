@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Règles d’un nouveau mot de passe : 15 à 1 000 caractères, absent des fuites connues, à l’inscription, dans le profil et par le lien de mot de passe oublié')]
+#[TestDox('Règles d’un nouveau mot de passe : 15 à 1 000 caractères, absent des fuites connues, à l’inscription, dans le profil, par le lien de mot de passe oublié et à la connexion avec un mot de passe fuité')]
 final class ReglesMotDePasseTest extends ApiTestCase
 {
     private const TROP_COURT = 'Le mot de passe doit contenir au moins 15 caractères.';
@@ -27,11 +27,12 @@ final class ReglesMotDePasseTest extends ApiTestCase
         yield 'à l’inscription' => ['inscription'];
         yield 'dans le profil' => ['profil'];
         yield 'par le lien de mot de passe oublié' => ['lien'];
+        yield 'à la connexion avec un mot de passe fuité' => ['impose'];
     }
 
     /**
-     * Choisit $motDePasse à l'endroit donné. Le compte s'appelle « lecteur » ; dans le profil et par le lien, il existe
-     * déjà, avec le mot de passe « ancien ».
+     * Choisit $motDePasse à l'endroit donné. Le compte s'appelle « lecteur » ; hors de l'inscription, il existe déjà,
+     * avec le mot de passe « ancien ».
      */
     private function choisir(string $endroit, string $motDePasse): ResponseInterface
     {
@@ -43,6 +44,10 @@ final class ReglesMotDePasseTest extends ApiTestCase
 
         if ('profil' === $endroit) {
             return $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['plainPassword' => $motDePasse, 'currentPassword' => 'ancien']);
+        }
+
+        if ('impose' === $endroit) {
+            return $this->post(null, '/users/mot-de-passe-fuite', ['login' => 'lecteur', 'currentPassword' => 'ancien', 'password' => $motDePasse]);
         }
 
         $this->post(null, '/users/forgot-password', ['email' => 'lecteur@dramatoons.test']);
@@ -73,8 +78,10 @@ final class ReglesMotDePasseTest extends ApiTestCase
     #[TestDox('Refusé $_dataName : 14 caractères, sans interroger la base des fuites')]
     public function testTropCourt(string $endroit): void
     {
-        $this->assertRefuse($endroit, $this->choisir($endroit, str_repeat('a', 14)), self::TROP_COURT);
+        $reponse = $this->choisir($endroit, str_repeat('a', 14));
+        // Lu avant assertRefuse(), dont la connexion interroge la base des fuites
         $this->assertNull(BaseDesFuitesSimulee::derniereRequete());
+        $this->assertRefuse($endroit, $reponse, self::TROP_COURT);
     }
 
     #[DataProvider('endroits')]
@@ -115,8 +122,9 @@ final class ReglesMotDePasseTest extends ApiTestCase
     {
         BaseDesFuitesSimulee::fuite('motdepassemotdepasse');
 
-        $this->assertRefuse($endroit, $this->choisir($endroit, 'motdepassemotdepasse'), self::FUITE);
+        $reponse = $this->choisir($endroit, 'motdepassemotdepasse');
         $this->assertStringEndsWith('/range/'.substr(strtoupper(sha1('motdepassemotdepasse')), 0, 5), BaseDesFuitesSimulee::derniereRequete()['url']);
+        $this->assertRefuse($endroit, $reponse, self::FUITE);
     }
 
     private static function decompose(string $motDePasse): string
@@ -205,13 +213,11 @@ final class ReglesMotDePasseTest extends ApiTestCase
         $this->assertSame(3.0, (float) $requete['max_duration']);
     }
 
-    #[TestDox('Un compte existant au mot de passe court ou fuité se connecte toujours')]
+    #[TestDox('Un compte existant au mot de passe court non fuité se connecte toujours ; un mot de passe fuité impose son changement (MotDePasseFuiteTest)')]
     public function testCompteExistant(): void
     {
-        BaseDesFuitesSimulee::fuite('azerty');
         UserFactory::new()->avecMotDePasse('azerty')->create(['login' => 'ancien-lecteur']);
 
         $this->assertSame(200, $this->connexion('ancien-lecteur', 'azerty')->getStatusCode());
-        $this->assertNull(BaseDesFuitesSimulee::derniereRequete(), 'La connexion n’interroge pas la base des fuites');
     }
 }
