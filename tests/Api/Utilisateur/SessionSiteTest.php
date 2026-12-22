@@ -438,8 +438,7 @@ final class SessionSiteTest extends ApiTestCase
         // Changement fait par un client neuf : la file des mails se lit dans le noyau de la dernière requête
         $auteur = $parUnAdministrateur ? UserFactory::new()->administrateur()->create() : $utilisateur;
         $this->assertSame(200, $this->patch($auteur, '/users/'.$utilisateur->getId(), $parUnAdministrateur ? $modification : $modification + ['currentPassword' => 'secret'])->getStatusCode());
-        // Le lien à la nouvelle adresse et l'avis à l'ancienne
-        $this->assertMailsGardesDeCote(2);
+        $this->assertMailsGardesDeCote(self::mailsDuChangement($modification));
 
         $this->assertDeconnecte($navigateur);
         $this->assertDeconnecte($rouvert);

@@ -101,6 +101,17 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
+     * Mails qu'envoie un changement de changementsAvecEmail() : le lien à la nouvelle adresse, l'avis à l'ancienne, et une
+     * alerte par nouveau mot de passe ou nouveau login.
+     *
+     * @param array<string, mixed> $modification
+     */
+    protected static function mailsDuChangement(array $modification): int
+    {
+        return 2 + \count(array_intersect_key($modification, ['plainPassword' => true, 'login' => true]));
+    }
+
+    /**
      * Mails envoyés par la dernière requête, une fois la file des mails traitée comme par le worker.
      *
      * @return list<Email>

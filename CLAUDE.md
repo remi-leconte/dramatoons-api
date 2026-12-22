@@ -48,7 +48,7 @@ docker compose exec php composer test                             # tests PHPUni
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
   - `WebtoonUserCreateProvider` : suivi à créer par `POST /webtoon_users` (`read: true`), dont `reader` est déjà l'utilisateur courant quand API Platform le remplit et le valide ;
-  - `UserProcessor` : hache le mot de passe, met l'adresse saisie en attente (`.claude/rules/mails-taches.md`) et en file son mail de vérification (ou, pour une adresse déjà validée par un autre compte, l'email de tentative à son titulaire) et l'avis à l'ancienne, répond 409 quand l'index unique refuse un doublon (requêtes simultanées), coupe les sessions (ci-dessous) ;
+  - `UserProcessor` : hache le mot de passe, met l'adresse saisie en attente (`.claude/rules/mails-taches.md`) et en file son mail de vérification (ou, pour une adresse déjà validée par un autre compte, l'email de tentative à son titulaire) et l'avis à l'ancienne, les alertes de mot de passe et de login, répond 409 quand l'index unique refuse un doublon (requêtes simultanées), coupe les sessions (ci-dessous) ;
   - `ForgotPasswordProcessor`, `ResetPasswordProcessor`, `ResendVerificationProcessor`, `UserVerificationProcessor` (nom de la route signée dans le lien du mail : `ROUTE`), `AnnulationAdresseProcessor` : actions sur un compte ;
   - `MeProvider` : `/me` ;
   - `SuppressionCompteProcessor` : suppression de son propre compte, une fois le mot de passe actuel vérifié, par `UserDeleteProcessor` ;

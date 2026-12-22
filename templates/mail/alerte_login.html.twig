@@ -1,0 +1,7 @@
+<p>Bonjour {{ login }},</p>
+{% if parUnAdministrateur %}
+<p>Un administrateur a modifié le nom d'utilisateur de votre compte Dramatoons le {{ date|date('d/m/Y à H:i') }} (heure de Paris). Votre nouveau nom d'utilisateur est {{ login }} : utilisez-le pour vous connecter.</p>
+{% else %}
+<p>Le nom d'utilisateur de votre compte Dramatoons a été modifié le {{ date|date('d/m/Y à H:i') }} (heure de Paris). Votre nouveau nom d'utilisateur est {{ login }} : utilisez-le pour vous connecter.</p>
+<p>Si ce n'est pas vous, choisissez tout de suite un nouveau mot de passe par le lien « Mot de passe oublié » de la page de connexion, qui vous sera envoyé à cette adresse.</p>
+{% endif %}
