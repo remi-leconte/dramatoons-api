@@ -241,10 +241,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Groups(['user:read:owner', 'user:patch:admin'])]
     private ?bool $publish = true;
 
-    // Encore écrit pour la version précédente, qui en tire les droits ; celle-ci les tire de l'email, toujours validé
-    #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => false])]
-    private ?bool $verified = null;
-
     #[ORM\Column(name: 'lastLogin', type: 'datetime_immutable', nullable: true)]
     #[Groups(['user:read:owner'])]
     private ?\DateTimeInterface $lastLogin = null;
@@ -489,13 +485,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     public function isVerified(): bool
     {
         return null !== $this->email;
-    }
-
-    public function setVerified(bool $verified): static
-    {
-        $this->verified = $verified;
-
-        return $this;
     }
 
     public function getLastLogin(): ?\DateTimeInterface

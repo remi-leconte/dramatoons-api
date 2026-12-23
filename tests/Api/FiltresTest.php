@@ -85,9 +85,9 @@ final class FiltresTest extends ApiTestCase
     public function testTriLimiteAuxChampsPrevus(): void
     {
         // Des valeurs toutes différentes, dans un ordre qui n'est pas celui des ids : un tri appliqué changerait l'ordre
-        UserFactory::createOne(['login' => 'filtre-1', 'password' => 'b', 'publish' => true, 'verified' => false]);
-        UserFactory::createOne(['login' => 'filtre-2', 'password' => 'c', 'publish' => false, 'verified' => true]);
-        UserFactory::createOne(['login' => 'filtre-3', 'password' => 'a', 'publish' => true, 'verified' => false]);
+        UserFactory::new()->emailAValider()->create(['login' => 'filtre-1', 'password' => 'b', 'publish' => true]);
+        UserFactory::createOne(['login' => 'filtre-2', 'password' => 'c', 'publish' => false]);
+        UserFactory::new()->emailAValider()->create(['login' => 'filtre-3', 'password' => 'a', 'publish' => true]);
         $administrateur = UserFactory::new()->administrateur()->create();
 
         foreach (['password', 'publish', 'verified'] as $champ) {

@@ -69,7 +69,6 @@ final class UserVerificationProcessor implements ProcessorInterface
             $user->setPendingEmail(null);
         }
 
-        $user->setVerified(true);
         try {
             $this->entityManager->flush();
         } catch (UniqueConstraintViolationException $exception) {

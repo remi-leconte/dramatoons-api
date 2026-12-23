@@ -174,7 +174,6 @@ class TestDataCommand extends Command
             $user->setEmail($verified ? $adresse : null);
             $user->setRoles([$role]);
             $user->setPublish($publish);
-            $user->setVerified($verified);
             $user->setPendingEmail($verified ? self::ADRESSES_EN_ATTENTE[$login] ?? null : $adresse);
             $user->setPassword($this->hasher->hashPassword($user, self::PASSWORD));
 

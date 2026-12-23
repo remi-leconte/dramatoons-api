@@ -33,13 +33,13 @@ final class CompteSansEmailTest extends ApiTestCase
 
     private function sansEmail(string $login = 'lecteur'): User
     {
-        return UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['login' => $login, 'email' => null, 'verified' => false]);
+        return UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['login' => $login, 'email' => null]);
     }
 
     /** Compte à l'adresse validée, qui pourrait créer un webtoon. */
     private function avecEmailValide(): User
     {
-        return UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test', 'verified' => true]);
+        return UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test']);
     }
 
     /** Ce qu'envoie le profil : email null, avec le login ; un champ vide est aussi accepté. */
@@ -164,7 +164,7 @@ final class CompteSansEmailTest extends ApiTestCase
     #[TestDox('Un administrateur ne retire pas son propre email par l’administration, sans son mot de passe actuel : 422 sur le mot de passe actuel seulement (le site renvoie alors au profil), adresse et validation gardées')]
     public function testRetraitDeSonPropreEmailParLAdministration(): void
     {
-        $administrateur = UserFactory::new()->administrateur()->create(['email' => 'admin@dramatoons.test', 'verified' => true]);
+        $administrateur = UserFactory::new()->administrateur()->create(['email' => 'admin@dramatoons.test']);
 
         $reponse = $this->patch($administrateur, '/users/'.$administrateur->getId(), ['login' => $administrateur->getLogin(), 'email' => null, 'roles' => ['ROLE_ADMIN']]);
 

@@ -190,7 +190,7 @@ final class CompteTest extends ApiTestCase
     #[TestDox('Un email non vérifié n’empêche pas de se connecter ni de lire ses listes (le reste : EmailNonValideTest)')]
     public function testEmailNonVerifie(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'verified' => false]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->emailAValider()->create(['login' => 'lecteur']);
 
         $this->connexion('lecteur', 'secret');
         $this->assertResponseIsSuccessful();

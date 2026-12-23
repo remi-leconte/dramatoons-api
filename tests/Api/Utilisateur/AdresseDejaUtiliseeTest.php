@@ -44,14 +44,13 @@ final class AdresseDejaUtiliseeTest extends ApiTestCase
     }
 
     /**
-     * @return array{email: ?string, pending_email: ?string, verified: int, password: string, login: string}
+     * @return array{email: ?string, pending_email: ?string, password: string, login: string}
      */
     private function enBase(int $id): array
     {
         $ligne = static::getContainer()->get('doctrine')->getConnection()
-            ->fetchAssociative('SELECT email, pending_email, verified, password, login FROM user WHERE id = ?', [$id]);
+            ->fetchAssociative('SELECT email, pending_email, password, login FROM user WHERE id = ?', [$id]);
         $this->assertIsArray($ligne);
-        $ligne['verified'] = (int) $ligne['verified'];
 
         return $ligne;
     }

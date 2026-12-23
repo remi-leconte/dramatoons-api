@@ -65,8 +65,6 @@ final class UserProcessor implements ProcessorInterface
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
-        $data->setVerified(null !== $data->getEmail());
-
         // On persiste en BDD via le processeur d'API Platform
         try {
             $result = $this->persistProcessor->process($data, $operation, $uriVariables, $context);

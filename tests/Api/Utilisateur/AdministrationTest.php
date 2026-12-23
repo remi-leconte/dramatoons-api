@@ -134,7 +134,7 @@ final class AdministrationTest extends ApiTestCase
     #[TestDox('Un administrateur ne peut pas modifier la vérification de l’email, la dernière connexion ni les dates d’un compte')]
     public function testChampsNonModifiablesParUnAdministrateur(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false, 'lastLogin' => null]);
+        $utilisateur = UserFactory::new()->emailAValider()->create(['lastLogin' => null]);
 
         $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), [
             'verified' => true,
