@@ -299,7 +299,7 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
-    #[TestDox('Un compte désactivé ne peut plus renouveler sa session : 401')]
+    #[TestDox('Un compte désactivé ne peut plus renouveler sa session : 401, sans le type du refus de connexion')]
     public function testRenouvellementCompteDesactive(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
@@ -307,8 +307,9 @@ final class CompteTest extends ApiTestCase
         $this->utilisateur('lecteur')->setPublish(false);
         static::getContainer()->get('doctrine')->getManager()->flush();
 
-        $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
+        $reponse = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
 
         $this->assertResponseStatusCodeSame(401);
+        $this->assertArrayNotHasKey('type', $reponse->toArray(false));
     }
 }
