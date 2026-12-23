@@ -26,6 +26,26 @@ framework:
             limit: 1
             rate: { interval: '20 minutes' }
             cache_pool: cache.limiteur_tentative_adresse
+        # Emails de tentative de tout le site, après la limite par titulaire
+        tentatives_adresse_site:
+            policy: token_bucket
+            limit: 3
+            rate: { interval: '20 minutes' }
+            cache_pool: cache.limiteur_tentative_adresse
+        # Liens de mot de passe oublié de tout le site, adresses sans compte comprises : avec liens_validation_site, au
+        # plus 9 liens par heure, sous le plafond par défaut de envoi_mails, pour que la file des liens ne grossisse pas
+        mot_de_passe_oublie_site:
+            policy: token_bucket
+            limit: 5
+            rate: { interval: '15 minutes' }
+            cache_pool: cache.limiteur_mot_de_passe_oublie
+        # Changements de mot de passe, de login ou d'email qu'un compte fait sur lui-même : limite le changement, pas
+        # son alerte, qui part toujours
+        modifications_compte:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+            cache_pool: cache.limiteur_modifications_compte
         # Liens de vérification par adresse, tous comptes confondus : inscription, profil, administration et renvoi
         lien_validation:
             policy: token_bucket
@@ -45,8 +65,9 @@ framework:
             limit: 5
             interval: '1 hour'
             cache_pool: cache.limiteur_inscription
-        # Plafond du worker (transport async de messenger.yaml) : sur toute période de 24 h, au plus la réserve plus un
-        # mail par intervalle, quelle que soit l'heure à laquelle le service d'envoi recommence son quota du jour
+        # Plafond du worker (transports async et async_liens de messenger.yaml, un seul compteur) : sur toute période de
+        # 24 h, au plus la réserve plus un mail par intervalle, quelle que soit l'heure à laquelle le service d'envoi
+        # recommence son quota du jour
         envoi_mails:
             policy: token_bucket
             limit: 5
@@ -67,6 +88,10 @@ framework:
             cache.limiteur_inscription:
                 adapter: cache.adapter.redis
             cache.limiteur_envoi_mails:
+                adapter: cache.adapter.redis
+            cache.limiteur_mot_de_passe_oublie:
+                adapter: cache.adapter.redis
+            cache.limiteur_modifications_compte:
                 adapter: cache.adapter.redis
 
 services:

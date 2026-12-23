@@ -85,7 +85,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
             normalizationContext: ['groups' => ['user:read']],
             security: "is_granted('ADMIN_EMAIL_VALIDE') or object == user",
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
-            processor: UserProcessor::class
+            processor: UserProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
+            )
         ),
         new Delete(
             // Son propre compte se supprime avec le mot de passe actuel, par /users/{id}/suppression
@@ -131,7 +134,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ForgotPasswordProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Demande de réinitialisation de mot de passe.',
-                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Réponse : 204, sans contenu.'
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus 5 demandes pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
             )
         ),
         new Post(
