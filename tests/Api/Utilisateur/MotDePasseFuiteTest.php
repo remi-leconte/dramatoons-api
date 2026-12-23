@@ -123,25 +123,28 @@ final class MotDePasseFuiteTest extends ApiTestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, array<string, mixed>, int}>
+     * @return iterable<string, array{string, string, array<string, mixed>, string}>
      */
     public static function autresRefus(): iterable
     {
         foreach (self::connexions() as $nom => [$ou]) {
-            yield 'mauvais mot de passe, '.$nom => [$ou, 'lecteur', [], 401];
-            yield 'login inconnu, '.$nom => [$ou, 'inconnu', [], 401];
-            yield 'compte désactivé, '.$nom => [$ou, 'lecteur', ['publish' => false], 401];
+            yield 'mauvais mot de passe, '.$nom => [$ou, 'lecteur', [], 'Invalid credentials.'];
+            yield 'login inconnu, '.$nom => [$ou, 'inconnu', [], 'Invalid credentials.'];
+            yield 'compte désactivé, '.$nom => [$ou, 'lecteur', ['publish' => false], 'Votre compte a été désactivé.'];
         }
     }
 
     #[DataProvider('autresRefus')]
-    #[TestDox('Connexion refusée pour une autre raison ($_dataName) : refus habituel, sans interroger la base des fuites')]
-    public function testAutreRefus(string $ou, string $login, array $attributs, int $statut): void
+    #[TestDox('Connexion refusée pour une autre raison ($_dataName) : refus habituel (401), sans interroger la base des fuites')]
+    public function testAutreRefus(string $ou, string $login, array $attributs, string $message): void
     {
         $this->compte(self::FUITE, $attributs);
         $motDePasse = [] === $attributs && 'lecteur' === $login ? 'faux mot de passe' : self::FUITE;
 
-        $this->assertSame($statut, $this->seConnecter($ou, $login, $motDePasse)->getStatusCode());
+        $reponse = $this->seConnecter($ou, $login, $motDePasse);
+
+        $this->assertSame(401, $reponse->getStatusCode());
+        $this->assertSame($message, $reponse->toArray(false)['message']);
         $this->assertNull(BaseDesFuitesSimulee::derniereRequete(), 'La base des fuites n’est pas interrogée');
     }
 

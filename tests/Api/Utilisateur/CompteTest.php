@@ -173,6 +173,19 @@ final class CompteTest extends ApiTestCase
         $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
     }
 
+    #[TestDox('Un compte désactivé avec un mauvais mot de passe : même refus qu’un login inconnu, sans dire qu’il est désactivé')]
+    public function testCompteDesactiveMauvaisMotDePasse(): void
+    {
+        UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'publish' => false]);
+
+        $inconnu = $this->connexion('inconnu', 'mauvais');
+        $desactive = $this->connexion('lecteur', 'mauvais');
+
+        $this->assertSame(401, $desactive->getStatusCode());
+        $this->assertSame($inconnu->toArray(false), $desactive->toArray(false));
+        $this->assertSame('Invalid credentials.', $desactive->toArray(false)['message']);
+    }
+
     #[TestDox('Un email non vérifié n’empêche pas de se connecter ni de lire ses listes (le reste : EmailNonValideTest)')]
     public function testEmailNonVerifie(): void
     {
