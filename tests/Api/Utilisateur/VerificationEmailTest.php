@@ -21,17 +21,14 @@ final class VerificationEmailTest extends ApiTestCase
      * Paramètres d'un lien correctement signé pour ce compte, d'échéance choisie : les liens du mail ont tous la même
      * échéance dans la même seconde, que le bundle lit avec time(), qu'une horloge simulée ne change pas.
      *
-     * La signature porte une expiration de Symfony (2 h), parce que Symfony 8.2 déprécie une signature sans expiration ;
-     * 2 h dépasse toute échéance testée, donc seule celle du bundle (`expires`) décide. Leur `_expiration` diffère donc
-     * de celle des liens du mail, que le bundle aligne sur `expires`.
-     *
-     * Sans expiration de signature, le lien est fait comme avant verify-email-bundle 1.19, sans `_expiration`.
+     * Comme le bundle, la signature porte l'échéance en expiration de Symfony (`_expiration` égal à `expires`). Sans
+     * expiration de signature, le lien est fait comme avant verify-email-bundle 1.19, sans `_expiration`.
      */
     private function lienSigne(User $utilisateur, int $echeance, bool $avecExpirationDeSignature = true): string
     {
         $jeton = static::getContainer()->get('symfonycasts.verify_email.token_generator')->createToken((string) $utilisateur->getId(), (string) ($utilisateur->getPendingEmail() ?? $utilisateur->getEmail()));
         $lien = static::getContainer()->get('symfonycasts.verify_email.uri_signer')
-            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), $avecExpirationDeSignature ? new \DateInterval('PT2H') : null);
+            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), $avecExpirationDeSignature ? $echeance : null);
 
         return (string) parse_url($lien, \PHP_URL_QUERY);
     }
