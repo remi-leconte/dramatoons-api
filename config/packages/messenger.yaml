@@ -14,6 +14,7 @@ messenger:
                 max_retries: 3
                 delay: 60000
                 multiplier: 3
+            rate_limiter: envoi_mails
         failed: 'doctrine://default?queue_name=failed&auto_setup=0'
 
     routing:

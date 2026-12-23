@@ -9,6 +9,7 @@ use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Psr\Clock\ClockInterface;
 
 final class UserMailer
@@ -21,12 +22,23 @@ final class UserMailer
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
         private ClockInterface $clock,
+        private RateLimiterFactoryInterface $lienValidationLimiter,
+        private RateLimiterFactoryInterface $liensValidationSiteLimiter,
+        #[Autowire('%kernel.secret%')] #[\SensitiveParameter]
+        private string $secret,
         #[Autowire(env: 'FRONTEND_URL')]
         private string $frontendUrl
     ) {}
 
+    /**
+     * Limité par adresse, tous comptes confondus, puis pour tout le site : au-delà d'une limite, rien ne part.
+     *
+     * @throws LienValidationRefuseException
+     */
     public function sendVerificationEmail(User $user): void
     {
+        $this->limiterLienValidation($user);
+
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
@@ -41,6 +53,25 @@ final class UserMailer
             ]);
 
         $this->mailer->send($email);
+    }
+
+    /**
+     * Consomme les limites du lien de l'adresse à valider, sans rien envoyer : une adresse déjà l'email d'un autre compte
+     * passe par les mêmes limites qu'une adresse libre, sans quoi un refus révélerait laquelle a un compte.
+     *
+     * @throws LienValidationRefuseException
+     */
+    public function limiterLienValidation(User $user): void
+    {
+        // Empreinte avec le secret, comme les limiteurs de connexion : une adresse devinée ne se retrouve pas dans Redis
+        $parAdresse = $this->lienValidationLimiter->create(hash_hmac('sha256', mb_strtolower($this->adresseAValider($user)), $this->secret))->consume();
+        if (!$parAdresse->isAccepted()) {
+            throw LienValidationRefuseException::parAdresse($parAdresse);
+        }
+        $surLeSite = $this->liensValidationSiteLimiter->create()->consume();
+        if (!$surLeSite->isAccepted()) {
+            throw LienValidationRefuseException::surLeSite($surLeSite);
+        }
     }
 
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void

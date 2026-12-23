@@ -8,10 +8,14 @@ use App\Entity\User;
 use App\Repository\ResetPasswordRequestRepository;
 use App\Repository\UserRepository;
 use App\Security\CoupureSessions;
+use App\Service\LienValidationRefuseException;
 use App\Service\UserMailer;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\IpUtils;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -27,6 +31,8 @@ final class UserProcessor implements ProcessorInterface
         private CoupureSessions $coupureSessions,
         private UserRepository $userRepository,
         private RateLimiterFactoryInterface $tentativeAdresseLimiter,
+        private RateLimiterFactoryInterface $inscriptionLimiter,
+        private RequestStack $requestStack,
         private Security $security
     ) {}
 
@@ -34,6 +40,15 @@ final class UserProcessor implements ProcessorInterface
     {
         $isNew = null === $data->getId();
         $previousData = $context['previous_data'] ?? null;
+
+        // Après la validation : une inscription refusée par elle ne compte pas. En IPv6, un client reçoit souvent tout un réseau /64
+        $ip = $this->requestStack->getMainRequest()?->getClientIp();
+        if ($isNew && null !== $ip) {
+            $limite = $this->inscriptionLimiter->create(IpUtils::anonymize($ip, 0, 8))->consume();
+            if (!$limite->isAccepted()) {
+                throw new TooManyRequestsHttpException(max(1, $limite->getRetryAfter()->getTimestamp() - time()), 'Trop d’inscriptions depuis votre connexion. Réessayez plus tard.');
+            }
+        }
 
         // Le mot de passe en clair n'est écrit que par le désérialiseur, qui respecte les groupes :
         // un administrateur ne peut pas changer celui d'un autre compte
@@ -92,8 +107,16 @@ final class UserProcessor implements ProcessorInterface
         }
 
         // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
-        if ($nouvelleAdresse && null === $titulaire) {
-            $this->userMailer->sendVerificationEmail($data);
+        if ($nouvelleAdresse) {
+            try {
+                if (null === $titulaire) {
+                    $this->userMailer->sendVerificationEmail($data);
+                } else {
+                    $this->userMailer->limiterLienValidation($data);
+                }
+            } catch (LienValidationRefuseException) {
+                // Même réponse : le lecteur redemande le lien depuis son profil, où le refus s'affiche
+            }
         }
         if (null !== $titulaire && $this->tentativeAdresseLimiter->create((string) $titulaire->getId())->consume()->isAccepted()) {
             $this->userMailer->sendAvisTentativeAdresse($titulaire);
