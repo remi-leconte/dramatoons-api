@@ -22,18 +22,18 @@ final class AdresseEnAttenteTest extends ApiTestCase
     private const ADRESSE_PRISE = 'Cette adresse email est déjà utilisée par un autre compte.';
 
     /**
-     * Email, adresse en attente et validation du compte, lus en base : après un refus de la base, le compte gardé en
+     * Email et adresse en attente, lus en base : après un refus de la base, le compte gardé en
      * mémoire par Doctrine n'est plus celui de la base.
      *
-     * @return array{email: ?string, pending_email: ?string, verified: int}
+     * @return array{email: ?string, pending_email: ?string}
      */
     private function enBase(int $id): array
     {
         $ligne = static::getContainer()->get('doctrine')->getConnection()
-            ->fetchAssociative('SELECT email, pending_email, verified FROM user WHERE id = ?', [$id]);
+            ->fetchAssociative('SELECT email, pending_email FROM user WHERE id = ?', [$id]);
         $this->assertIsArray($ligne);
 
-        return ['email' => $ligne['email'], 'pending_email' => $ligne['pending_email'], 'verified' => (int) $ligne['verified']];
+        return $ligne;
     }
 
     private function lienPour(string $adresse): string
@@ -47,7 +47,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     #[TestDox('Le compte et un administrateur à l’email validé lisent l’adresse en attente ; un autre utilisateur connecté ne la lit pas')]
     public function testLecture(): void
     {
-        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
         $url = '/users/'.$compte->getId();
 
         $this->assertSame('attente@dramatoons.test', $this->client($compte)->request('GET', $url)->toArray()['pendingEmail']);
@@ -61,7 +61,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $compte = UserFactory::createOne(['pendingEmail' => 'attente@dramatoons.test']);
         $url = '/users/'.$compte->getId();
 
-        foreach ([UserFactory::new()->administrateur()->create(['verified' => false]), UserFactory::new()->moderateur()->create()] as $lecteur) {
+        foreach ([UserFactory::new()->administrateur()->emailAValider()->create(), UserFactory::new()->moderateur()->create()] as $lecteur) {
             $this->assertArrayNotHasKey('pendingEmail', $this->client($lecteur)->request('GET', $url)->toArray());
         }
     }
@@ -103,8 +103,8 @@ final class AdresseEnAttenteTest extends ApiTestCase
     #[TestDox('Redemander le lien avec une adresse en attente l’envoie à cette adresse, à chaque compte qui l’attend, avec la même réponse que pour une adresse inconnue')]
     public function testRenvoiVersLAdresseEnAttente(): void
     {
-        $premier = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
-        $second = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        $premier = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
+        $second = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
 
         $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
         $this->assertCount(0, $this->mailsEnvoyes());
@@ -126,7 +126,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testRenvoiVersUneAdresseDejaUtilisee(): void
     {
         UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test']);
-        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
 
         $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
         $prise = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']));
@@ -149,29 +149,29 @@ final class AdresseEnAttenteTest extends ApiTestCase
     #[TestDox('Le lien reçu pour l’adresse en attente d’un compte sans email la valide : elle devient son email, validé ; réutilisé, il redit que l’email est validé')]
     public function testValidation(): void
     {
-        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
         $lien = $this->lienPour('attente@dramatoons.test');
 
         $this->verifier($lien);
 
         $this->assertResponseStatusCodeSame(204);
-        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
         $this->verifier($lien);
         $this->assertResponseStatusCodeSame(204);
-        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
     }
 
     #[TestDox('L’adresse en attente validée remplace l’email validé du compte, et le lien de mot de passe oublié envoyé à l’ancien email ne sert plus')]
     public function testValidationRemplaceLEmail(): void
     {
-        $compte = UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test', 'verified' => true]);
+        $compte = UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
         $this->post(null, '/users/forgot-password', ['email' => 'actuelle@dramatoons.test']);
         $jeton = $this->jetonDuMail('/reset-password', 'actuelle@dramatoons.test');
 
         $this->verifier($this->lienPour('attente@dramatoons.test'));
 
         $this->assertResponseStatusCodeSame(204);
-        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseStatusCodeSame(404);
     }
@@ -179,22 +179,22 @@ final class AdresseEnAttenteTest extends ApiTestCase
     #[TestDox('Le lien d’une adresse en attente validée entre-temps par un autre compte est refusé : 409, et aucun des deux comptes ne change')]
     public function testAdressePriseEntreTemps(): void
     {
-        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
         $lien = $this->lienPour('attente@dramatoons.test');
-        $titulaire = UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test', 'verified' => true]);
+        $titulaire = UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test']);
 
         $reponse = $this->verifier($lien);
 
         $this->assertResponseStatusCodeSame(409);
         $this->assertSame(self::ADRESSE_PRISE, $reponse->toArray(false)['detail']);
-        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test', 'verified' => 0], $this->enBase($compte->getId()));
-        $this->assertSame(['email' => 'ATTENTE@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($titulaire->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test'], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'ATTENTE@dramatoons.test', 'pending_email' => null], $this->enBase($titulaire->getId()));
     }
 
     #[TestDox('Le lien d’une adresse en attente qu’un autre compte prend au même instant est refusé par la base : 409 avec le même message, sans panne, et le compte ne change pas')]
     public function testAdressePriseAuMemeInstant(): void
     {
-        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
         $lien = $this->lienPour('attente@dramatoons.test');
         $client = $this->client();
         $connexion = static::getContainer()->get('doctrine')->getConnection();
@@ -205,7 +205,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
             public function preUpdate(PreUpdateEventArgs $evenement): void
             {
                 if ($evenement->getObject() instanceof User) {
-                    $this->connexion->insert('user', ['login' => 'autre', 'email' => 'attente@dramatoons.test', 'verified' => 1, 'roles' => '["ROLE_USER"]', 'password' => 'x', 'created' => '2026-01-01 00:00:00', 'updated' => '2026-01-01 00:00:00']);
+                    $this->connexion->insert('user', ['login' => 'autre', 'email' => 'attente@dramatoons.test', 'roles' => '["ROLE_USER"]', 'password' => 'x', 'created' => '2026-01-01 00:00:00', 'updated' => '2026-01-01 00:00:00']);
                 }
             }
         });
@@ -214,7 +214,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->assertSame(409, $reponse->getStatusCode());
         $this->assertSame(self::ADRESSE_PRISE, $reponse->toArray(false)['detail']);
-        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test', 'verified' => 0], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test'], $this->enBase($compte->getId()));
     }
 
     /**
@@ -248,13 +248,13 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->modifier($compte, $parUnAdministrateur, ['email' => 'nouvelle@dramatoons.test']);
         $nouveauLien = $this->lienDeVerification('nouvelle@dramatoons.test');
-        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => 'nouvelle@dramatoons.test', 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => 'nouvelle@dramatoons.test'], $this->enBase($compte->getId()));
 
         $this->verifier($ancienLien);
         $this->assertResponseStatusCodeSame(404);
         $this->verifier($nouveauLien);
         $this->assertResponseStatusCodeSame(204);
-        $this->assertSame(['email' => 'nouvelle@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'nouvelle@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
     }
 
     #[DataProvider('auteurs')]
@@ -265,7 +265,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $lien = $this->lienPour('attente@dramatoons.test');
 
         $this->modifier($compte, $parUnAdministrateur, ['email' => null]);
-        $this->assertSame(['email' => null, 'pending_email' => null, 'verified' => 0], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => null], $this->enBase($compte->getId()));
 
         $this->verifier($lien);
         $this->assertResponseStatusCodeSame(404);
@@ -287,7 +287,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertEmailSubjectContains($avis, 'Demande de changement de votre adresse email');
         $this->assertEmailHtmlBodyContains($avis, 'Si ce n\'est pas vous, changez votre mot de passe : cela annule la demande.');
         $this->assertEmailHtmlBodyNotContains($avis, 'nouvelle@dramatoons.test');
-        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => 'nouvelle@dramatoons.test', 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => 'nouvelle@dramatoons.test'], $this->enBase($compte->getId()));
         $this->post($compte, '/webtoons', ['title' => ['title' => 'Avant la validation'], 'status' => 'ongoing']);
         $this->assertResponseStatusCodeSame(201);
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
@@ -314,13 +314,13 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->modifier($compte, $parUnAdministrateur, ['email' => 'Lecteur@Dramatoons.test']);
 
         $this->assertCount(0, $this->mailsEnvoyes());
-        $this->assertSame(['email' => 'Lecteur@Dramatoons.test', 'pending_email' => 'attente@dramatoons.test', 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'Lecteur@Dramatoons.test', 'pending_email' => 'attente@dramatoons.test'], $this->enBase($compte->getId()));
     }
 
     #[TestDox('Le mot de passe oublié demandé avec une adresse en attente répond comme d’habitude (204), sans aucun mail')]
     public function testMotDePasseOublieAvecUneAdresseEnAttente(): void
     {
-        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test', 'verified' => false]);
+        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
 
         $inconnue = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'inconnue@dramatoons.test']));
         $enAttente = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'attente@dramatoons.test']));
@@ -339,7 +339,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->assertSame(204, $reponse->getStatusCode());
         $this->assertSame('', $reponse->getContent());
-        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
         $this->verifier($lien);
         $this->assertResponseStatusCodeSame(404);
     }
@@ -364,7 +364,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->modifier($compte, false, ['plainPassword' => 'nouveau mot de passe']);
 
-        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
         $this->verifier($lien);
         $this->assertResponseStatusCodeSame(404);
     }
@@ -380,7 +380,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
         $this->assertResponseStatusCodeSame(204);
 
-        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($compte->getId()));
+        $this->assertSame(['email' => 'actuelle@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
         $this->verifier($lien);
         $this->assertResponseStatusCodeSame(404);
     }
@@ -418,8 +418,8 @@ final class AdresseEnAttenteTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(409);
         $this->assertSame(self::ADRESSE_PRISE, $reponse->toArray(false)['detail']);
-        $this->assertSame(['email' => 'meme@dramatoons.test', 'pending_email' => null, 'verified' => 1], $this->enBase($premier));
-        $this->assertSame(['email' => null, 'pending_email' => 'meme@dramatoons.test', 'verified' => 0], $this->enBase($second));
+        $this->assertSame(['email' => 'meme@dramatoons.test', 'pending_email' => null], $this->enBase($premier));
+        $this->assertSame(['email' => null, 'pending_email' => 'meme@dramatoons.test'], $this->enBase($second));
     }
 
     #[TestDox('La reprise des comptes existants met en attente une adresse non validée, sans envoyer de mail ; un email validé ou une adresse déjà en attente restent ; le compte redemande ensuite son lien')]
@@ -445,11 +445,11 @@ final class AdresseEnAttenteTest extends ApiTestCase
             $connexion->executeStatement($requete->getStatement());
         }
 
-        $this->assertSame(['email' => null, 'pending_email' => 'nonvalide@dramatoons.test', 'verified' => 0], $this->enBase($comptes['non validé']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => 'vide@dramatoons.test', 'verified' => 0], $this->enBase($comptes['état vide']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test', 'verified' => 0], $this->enBase($comptes['non validé, adresse en attente']->getId()));
-        $this->assertSame(['email' => 'valide@dramatoons.test', 'pending_email' => 'autre@dramatoons.test', 'verified' => 1], $this->enBase($comptes['validé']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => null, 'verified' => 0], $this->enBase($comptes['sans email']->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => 'nonvalide@dramatoons.test'], $this->enBase($comptes['non validé']->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => 'vide@dramatoons.test'], $this->enBase($comptes['état vide']->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test'], $this->enBase($comptes['non validé, adresse en attente']->getId()));
+        $this->assertSame(['email' => 'valide@dramatoons.test', 'pending_email' => 'autre@dramatoons.test'], $this->enBase($comptes['validé']->getId()));
+        $this->assertSame(['email' => null, 'pending_email' => null], $this->enBase($comptes['sans email']->getId()));
         $this->assertCount(0, $this->mailsEnvoyes());
 
         $this->lienPour('nonvalide@dramatoons.test');

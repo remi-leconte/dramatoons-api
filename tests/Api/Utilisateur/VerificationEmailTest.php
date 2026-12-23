@@ -83,8 +83,8 @@ final class VerificationEmailTest extends ApiTestCase
     {
         // Comme l'ancien bundle, qui signait sans expiration
         $this->expectUserDeprecationMessageMatches('/Not passing an expiration/');
-        $valable = UserFactory::createOne(['verified' => false]);
-        $expire = UserFactory::createOne(['verified' => false]);
+        $valable = UserFactory::new()->emailAValider()->create();
+        $expire = UserFactory::new()->emailAValider()->create();
 
         $this->verifier($this->lienSigne($expire, time() - 60, false));
         $this->assertResponseStatusCodeSame(400);
@@ -100,7 +100,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un lien expiré est refusé : 400, l’email reste non vérifié')]
     public function testLienExpire(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
 
         $this->verifier($this->lienSigne($utilisateur, time() - 60));
 
@@ -111,8 +111,8 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un lien inconnu, incomplet ou modifié (autre compte, échéance repoussée) est refusé : 404, l’email reste non vérifié')]
     public function testLienInvalide(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
-        $autre = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $autre = UserFactory::new()->emailAValider()->create();
         $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
         parse_str($this->lienDeVerification((string) $utilisateur->getPendingEmail()), $parametres);
 
@@ -133,7 +133,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Après un changement d’email, l’ancienne adresse reste celle du compte, validée, et un lien valable 1 h est envoyé à la nouvelle, en attente')]
     public function testChangementDEmail(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $ancienne = $utilisateur->getEmail();
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
@@ -150,7 +150,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Une nouvelle adresse remplace l’adresse en attente : le lien de celle-ci est refusé, 404 ; celui de la nouvelle en fait l’email du compte')]
     public function testLienDeLAncienneAdresse(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => false]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->emailAValider()->create();
         $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
         $ancien = $this->lienDeVerification((string) $utilisateur->getPendingEmail());
 
@@ -169,7 +169,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Une adresse donnée par un administrateur suit le même chemin : en attente, lien envoyé à la nouvelle, le compte reste validé')]
     public function testChangementDEmailParUnAdministrateur(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => true]);
+        $utilisateur = UserFactory::createOne();
         $ancienne = $utilisateur->getEmail();
 
         $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test']);
@@ -185,7 +185,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un changement de login seul n’envoie pas de lien, seulement l’alerte de changement de login, et garde l’email vérifié')]
     public function testChangementDeLoginSeul(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'autre-login', 'currentPassword' => 'secret']);
 
@@ -197,7 +197,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('L’utilisateur redemande un lien : un nouveau lien est envoyé, et le précédent reste valable jusqu’à son échéance')]
     public function testNouveauLien(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
         // Lien envoyé une demi-heure plus tôt
         $premier = $this->lienSigne($utilisateur, time() + 1800);
 
@@ -214,8 +214,8 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Redemander un lien répond pareil pour une adresse inconnue, en attente ou déjà validée ; seule l’adresse en attente reçoit un lien')]
     public function testNouveauLienEmailDejaVerifie(): void
     {
-        $nonVerifie = UserFactory::createOne(['verified' => false]);
-        $verifie = UserFactory::createOne(['verified' => true]);
+        $nonVerifie = UserFactory::new()->emailAValider()->create();
+        $verifie = UserFactory::createOne();
 
         $reponses = [];
         foreach (['inconnu@dramatoons.test' => 0, $nonVerifie->getPendingEmail() => 1, $verifie->getEmail() => 0] as $email => $emailsEnvoyes) {
@@ -239,7 +239,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('La demande d’un nouveau lien répond 204, sans contenu')]
     public function testRenvoiSansContenu(): void
     {
-        $reponse = $this->post(null, '/users/resend-verification', ['email' => UserFactory::createOne(['verified' => false])->getPendingEmail()]);
+        $reponse = $this->post(null, '/users/resend-verification', ['email' => UserFactory::new()->emailAValider()->create()->getPendingEmail()]);
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame('', $reponse->getContent());

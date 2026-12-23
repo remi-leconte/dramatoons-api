@@ -19,8 +19,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class EmailNonValideTest extends ApiTestCase
 {
     /**
-     * Comptes sans email validé : l'email d'un compte n'est qu'une adresse validée (fiche 0015). Le dernier cas garde la
-     * mention « validée » écrite pour la version précédente : les droits ne la lisent plus.
+     * Comptes sans email validé : l'email d'un compte n'est qu'une adresse validée (fiche 0015). Le dernier cas a la
+     * mention « validée » qu'écrivait la version précédente : les droits ne la lisent pas.
      */
     public static function etatsNonValides(): iterable
     {
