@@ -32,11 +32,12 @@ framework:
             limit: 3
             rate: { interval: '20 minutes' }
             cache_pool: cache.limiteur_tentative_adresse
-        # Liens de mot de passe oublié de tout le site, adresses sans compte comprises : avec liens_validation_site, au
-        # plus 9 liens par heure, sous le plafond par défaut de envoi_mails, pour que la file des liens ne grossisse pas
+        # Liens de mot de passe oublié de tout le site, adresses sans compte comprises. Avec liens_validation_site, au
+        # plus 9 liens par heure et 6 d'un coup : sous le plafond par défaut de envoi_mails, même sans sa réserve, le
+        # dernier d'une rafale part après une trentaine de minutes, avant l'expiration de son lien
         mot_de_passe_oublie_site:
             policy: token_bucket
-            limit: 5
+            limit: 1
             rate: { interval: '15 minutes' }
             cache_pool: cache.limiteur_mot_de_passe_oublie
         # Changements de mot de passe, de login ou d'email qu'un compte fait sur lui-même : limite le changement, pas

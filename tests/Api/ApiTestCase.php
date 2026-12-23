@@ -73,6 +73,15 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
+     * Rend son jeton à la limite des liens de mot de passe oublié de tout le site (un d'un coup), pour un test qui en
+     * demande plusieurs sans étudier cette limite (LimitesAutresEmailsTest l'étudie).
+     */
+    protected function rechargerLimiteDuMotDePasseOublie(): void
+    {
+        static::getContainer()->get('cache.limiteur_mot_de_passe_oublie')->clear();
+    }
+
+    /**
      * @param array<string, mixed> $donnees
      */
     protected function patch(?User $utilisateur, string $url, array $donnees): ResponseInterface

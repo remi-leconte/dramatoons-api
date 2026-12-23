@@ -15,7 +15,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Yaml\Yaml;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Limites des autres emails : file des liens, 5 liens de mot de passe oublié pour tout le site puis un toutes les 15 minutes, 3 emails de tentative pour tout le site puis un toutes les 20 minutes, 5 changements du compte par heure')]
+#[TestDox('Limites des autres emails : file des liens, un lien de mot de passe oublié pour tout le site puis un toutes les 15 minutes, 3 emails de tentative pour tout le site puis un toutes les 20 minutes, 5 changements du compte par heure')]
 final class LimitesAutresEmailsTest extends ApiTestCase
 {
     private const MOT_DE_PASSE = 'mon secret de lecture';
@@ -108,18 +108,15 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         $this->assertFalse($autres->create()->consume()->isAccepted());
     }
 
-    #[TestDox('Le site envoie au plus 5 liens de mot de passe oublié d’un coup, toutes adresses confondues : la demande suivante est refusée, 429 avec l’attente (au plus 15 minutes), sans email')]
-    public function testCinqLiensDeMotDePasseOubliePourToutLeSite(): void
+    #[TestDox('Le site envoie au plus un lien de mot de passe oublié d’un coup, toutes adresses confondues : la demande suivante est refusée, 429 avec l’attente (au plus 15 minutes), sans email')]
+    public function testUnLienDeMotDePasseOubliePourToutLeSite(): void
     {
-        for ($i = 1; $i <= 6; ++$i) {
-            $this->compte('lecteur-'.$i, 'lecteur-'.$i.'@dramatoons.test');
-        }
-        for ($i = 1; $i <= 5; ++$i) {
-            $this->assertSame(204, $this->motDePasseOublie('lecteur-'.$i.'@dramatoons.test')->getStatusCode());
-            $this->assertCount(1, $this->mailsEnvoyes(), 'Demande n° '.$i);
-        }
+        $this->compte('lecteur-1', 'lecteur-1@dramatoons.test');
+        $this->compte('lecteur-2', 'lecteur-2@dramatoons.test');
+        $this->assertSame(204, $this->motDePasseOublie('lecteur-1@dramatoons.test')->getStatusCode());
+        $this->assertCount(1, $this->mailsEnvoyes());
 
-        $this->assertAttente($this->motDePasseOublie('lecteur-6@dramatoons.test'), 15 * 60, self::TROP_DE_DEMANDES);
+        $this->assertAttente($this->motDePasseOublie('lecteur-2@dramatoons.test'), 15 * 60, self::TROP_DE_DEMANDES);
         $this->assertSame([], $this->mailsEnvoyes());
     }
 
@@ -127,14 +124,11 @@ final class LimitesAutresEmailsTest extends ApiTestCase
     public function testAdresseSansCompteCompteDansLaLimite(): void
     {
         $this->compte();
-        for ($i = 1; $i <= 5; ++$i) {
-            $this->assertSame(204, $this->motDePasseOublie('inconnu-'.$i.'@dramatoons.test')->getStatusCode());
-        }
+        $this->assertSame(204, $this->motDePasseOublie('inconnu-1@dramatoons.test')->getStatusCode());
 
-        $connue = $this->motDePasseOublie('lecteur@dramatoons.test');
-        $this->assertAttente($connue, 15 * 60, self::TROP_DE_DEMANDES);
+        $this->assertAttente($this->motDePasseOublie('lecteur@dramatoons.test'), 15 * 60, self::TROP_DE_DEMANDES);
         $this->assertSame([], $this->mailsEnvoyes());
-        $this->assertAttente($this->motDePasseOublie('inconnu-6@dramatoons.test'), 15 * 60, self::TROP_DE_DEMANDES);
+        $this->assertAttente($this->motDePasseOublie('inconnu-2@dramatoons.test'), 15 * 60, self::TROP_DE_DEMANDES);
     }
 
     #[TestDox('Au-delà de la limite du site, un administrateur qui envoie l’email de mot de passe oublié reçoit le même refus, sans email')]
@@ -142,34 +136,32 @@ final class LimitesAutresEmailsTest extends ApiTestCase
     {
         $administrateur = UserFactory::new()->administrateur()->create(['email' => 'admin@dramatoons.test']);
         $this->compte();
-        for ($i = 1; $i <= 5; ++$i) {
-            $this->motDePasseOublie('inconnu-'.$i.'@dramatoons.test');
-        }
+        $this->motDePasseOublie('inconnu@dramatoons.test');
 
         $this->assertAttente($this->motDePasseOublie('lecteur@dramatoons.test', $administrateur), 15 * 60, self::TROP_DE_DEMANDES);
         $this->assertSame([], $this->mailsEnvoyes());
     }
 
-    #[TestDox('Une demande pour un compte qui a reçu un lien il y a moins de 20 minutes reçoit toujours la même réponse, sans email')]
+    #[Group('time-sensitive')]
+    #[TestDox('Une demande pour un compte qui a reçu un lien il y a moins de 20 minutes reçoit toujours la même réponse, sans email, même quand la limite du site la laisse passer')]
     public function testLimiteParCompteInchangee(): void
     {
         $this->compte();
         $this->motDePasseOublie('lecteur@dramatoons.test');
         $this->assertCount(1, $this->mailsEnvoyes());
 
+        ClockMock::sleep(15 * 60);
         $this->assertSame(204, $this->motDePasseOublie('lecteur@dramatoons.test')->getStatusCode());
         $this->assertSame([], $this->mailsEnvoyes());
     }
 
     #[Group('time-sensitive')]
-    #[TestDox('15 minutes après les 5 liens de mot de passe oublié du site, un nouveau lien peut partir, et un seul')]
+    #[TestDox('15 minutes après le lien de mot de passe oublié du site, un nouveau lien peut partir, et un seul')]
     public function testNouveauLienDeMotDePasseOublieApresQuinzeMinutes(): void
     {
         $this->compte('lecteur-1', 'lecteur-1@dramatoons.test');
         $this->compte('lecteur-2', 'lecteur-2@dramatoons.test');
-        for ($i = 1; $i <= 5; ++$i) {
-            $this->motDePasseOublie('inconnu-'.$i.'@dramatoons.test');
-        }
+        $this->motDePasseOublie('inconnu@dramatoons.test');
         $this->assertSame(429, $this->motDePasseOublie('lecteur-1@dramatoons.test')->getStatusCode());
 
         ClockMock::sleep(15 * 60);

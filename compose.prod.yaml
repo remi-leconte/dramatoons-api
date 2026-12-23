@@ -17,7 +17,7 @@ services:
       INTERVALLE_MAILS: ${INTERVALLE_MAILS:-6 minutes}
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?}
       # Verrou des limiteurs : un fichier suffit tant qu'un seul conteneur consomme chacun d'eux (php pour les connexions,
-      # les inscriptions et les liens de validation ; worker, le seul à traiter async, pour envoi_mails)
+      # les inscriptions et les liens de validation ; worker, le seul à traiter async_liens et async, pour envoi_mails)
       LOCK_DSN: flock
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}

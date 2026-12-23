@@ -134,7 +134,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ForgotPasswordProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Demande de réinitialisation de mot de passe.',
-                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus 5 demandes pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
             )
         ),
         new Post(
