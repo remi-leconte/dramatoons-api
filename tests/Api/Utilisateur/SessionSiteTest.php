@@ -135,7 +135,7 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin());
     }
 
-    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé (message seulement avec le bon mot de passe), avec les messages de /login')]
+    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé (message et type seulement avec le bon mot de passe), avec les messages de /login')]
     public function testConnexionRefusee(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
@@ -146,6 +146,7 @@ final class SessionSiteTest extends ApiTestCase
             $reponse = $this->connexionSite($navigateur, $login, $motDePasse);
             $this->assertSame(401, $reponse->getStatusCode());
             $this->assertSame('Invalid credentials.', $reponse->toArray(false)['message']);
+            $this->assertArrayNotHasKey('type', $reponse->toArray(false));
             $this->assertNull($this->seSouvenir($navigateur));
             $this->assertDeconnecte($navigateur);
         }
@@ -153,7 +154,7 @@ final class SessionSiteTest extends ApiTestCase
         $navigateur = $this->navigateur();
         $reponse = $this->connexionSite($navigateur, $desactive->getLogin(), 'secret');
         $this->assertSame(401, $reponse->getStatusCode());
-        $this->assertSame('Votre compte a été désactivé.', $reponse->toArray(false)['message']);
+        $this->assertSame(['type' => 'compte-desactive', 'code' => 401, 'message' => 'Votre compte a été désactivé.'], $reponse->toArray(false));
         $this->assertDeconnecte($navigateur);
     }
 
