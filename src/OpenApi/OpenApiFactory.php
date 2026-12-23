@@ -98,7 +98,7 @@ final class OpenApiFactory implements OpenApiFactoryInterface
                 ),
                 responses: [
                     '200' => new Response('Connecté : user {id, login, roles, verified}, sans jeton'),
-                    '401' => new Response('Identifiants invalides ou compte désactivé : {code, message}'),
+                    '401' => new Response('Identifiants invalides : {code, message} ; compte désactivé : {code, message, type}, type `compte-desactive`'),
                     '429' => new Response(self::TROP_DE_TENTATIVES),
                 ],
                 security: [],

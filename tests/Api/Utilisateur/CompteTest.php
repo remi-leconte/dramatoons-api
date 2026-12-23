@@ -162,7 +162,7 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(401);
     }
 
-    #[TestDox('Un compte désactivé ne peut pas se connecter : 401 « Votre compte a été désactivé. »')]
+    #[TestDox('Un compte désactivé ne peut pas se connecter : 401 « Votre compte a été désactivé. », type compte-desactive')]
     public function testCompteDesactive(): void
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'publish' => false]);
@@ -170,7 +170,7 @@ final class CompteTest extends ApiTestCase
         $this->connexion('lecteur', 'secret');
 
         $this->assertResponseStatusCodeSame(401);
-        $this->assertJsonContains(['message' => 'Votre compte a été désactivé.']);
+        $this->assertJsonContains(['message' => 'Votre compte a été désactivé.', 'type' => 'compte-desactive']);
     }
 
     #[TestDox('Un compte désactivé avec un mauvais mot de passe : même refus qu’un login inconnu, sans dire qu’il est désactivé')]
@@ -184,6 +184,7 @@ final class CompteTest extends ApiTestCase
         $this->assertSame(401, $desactive->getStatusCode());
         $this->assertSame($inconnu->toArray(false), $desactive->toArray(false));
         $this->assertSame('Invalid credentials.', $desactive->toArray(false)['message']);
+        $this->assertArrayNotHasKey('type', $desactive->toArray(false));
     }
 
     #[TestDox('Un email non vérifié n’empêche pas de se connecter ni de lire ses listes (le reste : EmailNonValideTest)')]
