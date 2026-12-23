@@ -377,6 +377,22 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertDeconnecte($rouvert);
     }
 
+    #[TestDox('Un compte désactivé sans coupure de ses sessions est quand même refusé à sa requête suivante sur le site, même rouvert')]
+    public function testCompteDesactiveRefuseAChaqueRequete(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+
+        // Directement en base, sans passer par l'API qui couperait aussi les sessions : seul UserChecker refuse
+        $enBase = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId());
+        $enBase->setPublish(false);
+        static::getContainer()->get('doctrine')->getManager()->flush();
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
     #[TestDox('Un compte désactivé puis réactivé doit se reconnecter, même sur un navigateur qui n’est pas revenu entre-temps')]
     public function testReactivation(): void
     {
