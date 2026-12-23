@@ -135,13 +135,13 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin());
     }
 
-    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé, avec les messages de /login')]
+    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé (message seulement avec le bon mot de passe), avec les messages de /login')]
     public function testConnexionRefusee(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $desactive = UserFactory::new()->avecMotDePasse('secret')->create(['publish' => false]);
 
-        foreach ([[$utilisateur->getLogin(), 'faux'], [$utilisateur->getEmail(), 'secret']] as [$login, $motDePasse]) {
+        foreach ([[$utilisateur->getLogin(), 'faux'], [$utilisateur->getEmail(), 'secret'], [$desactive->getLogin(), 'faux']] as [$login, $motDePasse]) {
             $navigateur = $this->navigateur();
             $reponse = $this->connexionSite($navigateur, $login, $motDePasse);
             $this->assertSame(401, $reponse->getStatusCode());
@@ -372,6 +372,22 @@ final class SessionSiteTest extends ApiTestCase
         $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
 
         $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['publish' => false])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Un compte désactivé sans coupure de ses sessions est quand même refusé à sa requête suivante sur le site, même rouvert')]
+    public function testCompteDesactiveRefuseAChaqueRequete(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+
+        // Directement en base, sans passer par l'API qui couperait aussi les sessions : seul UserChecker refuse
+        $enBase = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId());
+        $enBase->setPublish(false);
+        static::getContainer()->get('doctrine')->getManager()->flush();
 
         $this->assertDeconnecte($navigateur);
         $this->assertDeconnecte($rouvert);
