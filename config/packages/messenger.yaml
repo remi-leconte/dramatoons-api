@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../schema.json
-# Seuls les mails passent par un transport, que le worker consomme avec scheduler_default. Avant d'ajouter un
+# Seuls les mails passent par un transport, que seul le service worker consomme. Avant d'ajouter un
 # transport ou un routage, lire le piège décrit dans .claude/rules/mails-taches.md (Messenger).
 messenger:
     transports:

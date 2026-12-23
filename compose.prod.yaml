@@ -33,6 +33,11 @@ services:
     # root pour l'entrypoint, qui lance ensuite la console en www-data
     user: "0:0"
 
+  scheduler:
+    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    environment: *php-environment
+    user: "0:0"
+
   nginx:
     ports:
       - "127.0.0.1:${HTTP_PORT:?}:80"
