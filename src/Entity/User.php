@@ -5,7 +5,6 @@ namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
 use App\Dto\MotDePasseFuiteInput;
-use App\Dto\ResendVerificationInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
 use App\State\AnnulationAdresseProcessor;
@@ -76,7 +75,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
             denormalizationContext: ['groups' => ['user:write']],
             normalizationContext: ['groups' => ['user:read']],
             validationContext: ['groups' => ['Default', 'user:create']],
-            processor: UserProcessor::class
+            processor: UserProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                description: 'Inscription. Au plus 5 comptes créés par heure depuis une même IP (en IPv6, un même réseau /64) : au-delà, 429 avec `Retry-After`, aucun compte créé ; une inscription refusée par la validation (422) ne compte pas. Une adresse reçoit au plus 3 liens de vérification, puis un toutes les 20 minutes, tous comptes confondus : au-delà, même réponse, sans email.'
+            )
         ),
         new Patch(
             denormalizationContext: ['groups' => []],
@@ -156,13 +158,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
         ),
         new Post(
             uriTemplate: '/users/resend-verification',
-            input: ResendVerificationInput::class,
+            input: false,
             output: false,
-            denormalizationContext: ['groups' => ['user:resend']],
+            status: 204,
+            security: "is_granted('ROLE_USER')",
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
-                description: 'Envoie un nouveau lien de vérification à chaque compte qui attend cette adresse, si aucun compte ne l\'a déjà. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+                summary: 'Renvoie le lien de vérification de l\'adresse en attente de son propre compte.',
+                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 avec `Retry-After`, sans email.'
             )
         ),
         new Post(

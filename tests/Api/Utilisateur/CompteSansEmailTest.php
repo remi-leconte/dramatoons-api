@@ -190,7 +190,7 @@ final class CompteSansEmailTest extends ApiTestCase
     public function testLiensDeLAdresseRetiree(bool $parUnAdministrateur): void
     {
         $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']);
+        $this->renvoyerLien($compte);
         $lien = $this->lienDeVerification('attente@dramatoons.test');
         $this->post(null, '/users/forgot-password', ['email' => 'retire@dramatoons.test']);
         $jeton = $this->jetonDuMail('/reset-password', 'retire@dramatoons.test');
@@ -211,7 +211,7 @@ final class CompteSansEmailTest extends ApiTestCase
         $this->assertSame(200, $this->connexion($compte->getLogin(), self::MOT_DE_PASSE)->getStatusCode());
     }
 
-    #[TestDox('Après un retrait de l’email, une demande de mot de passe oublié ou de lien de vérification pour l’adresse retirée : 204, aucun mail')]
+    #[TestDox('Après un retrait de l’email, une demande de mot de passe oublié pour l’adresse retirée ou de lien de vérification par le compte : 204, aucun mail')]
     public function testDemandesPourLAdresseRetiree(): void
     {
         $compte = UserFactory::new()->avecMotDePasse(self::MOT_DE_PASSE)->create(['email' => 'retire@dramatoons.test']);
@@ -220,7 +220,7 @@ final class CompteSansEmailTest extends ApiTestCase
 
         $this->post(null, '/users/forgot-password', ['email' => 'retire@dramatoons.test']);
         $this->assertResponseStatusCodeSame(204);
-        $this->post(null, '/users/resend-verification', ['email' => 'retire@dramatoons.test']);
+        $this->renvoyerLien($compte);
         $this->assertResponseStatusCodeSame(204);
         $this->assertCount(0, $this->mailsEnvoyes());
     }

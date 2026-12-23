@@ -265,8 +265,8 @@ final class EmailNonValideTest extends ApiTestCase
         $this->assertSame(403, $navigateur->request('GET', '/users')->getStatusCode());
         $this->assertSame(403, $navigateur->request('POST', '/webtoons', $creation)->getStatusCode());
 
-        // Lien demandé et ouvert ailleurs, comme depuis la boîte mail
-        $this->post(null, '/users/resend-verification', ['email' => $adresse]);
+        // Lien demandé depuis le profil et ouvert ailleurs, comme depuis la boîte mail
+        $navigateur->request('POST', '/users/resend-verification', ['json' => []]);
         $this->assertResponseStatusCodeSame(204);
         $this->verifier($this->lienDeVerification($adresse));
         $this->assertResponseStatusCodeSame(204);

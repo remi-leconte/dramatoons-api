@@ -113,7 +113,7 @@ final class VerificationEmailTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->emailAValider()->create();
         $autre = UserFactory::new()->emailAValider()->create();
-        $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $this->renvoyerLien($utilisateur);
         parse_str($this->lienDeVerification((string) $utilisateur->getPendingEmail()), $parametres);
 
         $liens = [
@@ -151,7 +151,7 @@ final class VerificationEmailTest extends ApiTestCase
     public function testLienDeLAncienneAdresse(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->emailAValider()->create();
-        $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $this->renvoyerLien($utilisateur);
         $ancien = $this->lienDeVerification((string) $utilisateur->getPendingEmail());
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
@@ -201,7 +201,7 @@ final class VerificationEmailTest extends ApiTestCase
         // Lien envoyé une demi-heure plus tôt
         $premier = $this->lienSigne($utilisateur, time() + 1800);
 
-        $this->post($utilisateur, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $this->renvoyerLien($utilisateur);
         $this->assertResponseIsSuccessful();
         $second = $this->lienDeVerification((string) $utilisateur->getPendingEmail());
 
@@ -211,49 +211,50 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Redemander un lien répond pareil pour une adresse inconnue, en attente ou déjà validée ; seule l’adresse en attente reçoit un lien')]
-    public function testNouveauLienEmailDejaVerifie(): void
+    #[TestDox('Redemander un lien sans adresse en attente (email validé, ou aucune adresse) répond 204 et n’envoie rien')]
+    public function testNouveauLienSansAdresseEnAttente(): void
     {
-        $nonVerifie = UserFactory::new()->emailAValider()->create();
-        $verifie = UserFactory::createOne();
+        foreach ([UserFactory::createOne(), UserFactory::createOne(['email' => null])] as $utilisateur) {
+            $this->renvoyerLien($utilisateur);
 
-        $reponses = [];
-        foreach (['inconnu@dramatoons.test' => 0, $nonVerifie->getPendingEmail() => 1, $verifie->getEmail() => 0] as $email => $emailsEnvoyes) {
-            $reponses[] = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => $email]));
-            $this->assertCount($emailsEnvoyes, $this->mailsEnvoyes());
+            $this->assertResponseStatusCodeSame(204);
+            $this->assertCount(0, $this->mailsEnvoyes());
         }
-
-        $this->assertSame($reponses[0], $reponses[1]);
-        $this->assertSame($reponses[0], $reponses[2]);
     }
 
-    #[TestDox('Redemander un lien pour un email inconnu ne le signale pas et n’envoie rien')]
-    public function testNouveauLienEmailInconnu(): void
+    #[TestDox('Un visiteur non connecté ne peut pas faire renvoyer un lien : 401, et rien ne part, même vers une adresse en attente')]
+    public function testRenvoiSansConnexion(): void
     {
-        $this->post(null, '/users/resend-verification', ['email' => 'inconnu@dramatoons.test']);
+        $adresse = UserFactory::new()->emailAValider()->create()->getPendingEmail();
 
-        $this->assertResponseIsSuccessful();
+        $this->post(null, '/users/resend-verification', ['email' => $adresse]);
+
+        $this->assertResponseStatusCodeSame(401);
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
-    #[TestDox('La demande d’un nouveau lien répond 204, sans contenu')]
+    #[TestDox('La demande d’un nouveau lien, sans corps comme celle du site, répond 204, sans contenu, et le lien part')]
     public function testRenvoiSansContenu(): void
     {
-        $reponse = $this->post(null, '/users/resend-verification', ['email' => UserFactory::new()->emailAValider()->create()->getPendingEmail()]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+
+        $reponse = $this->client($utilisateur)->request('POST', '/users/resend-verification');
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame('', $reponse->getContent());
+        $this->lienDeVerification((string) $utilisateur->getPendingEmail());
     }
 
-    #[TestDox('Une demande de nouveau lien sans email valide est refusée : 422 sur email, et aucun email envoyé')]
-    public function testRenvoiEmailInvalide(): void
+    #[TestDox('Une adresse envoyée avec la demande est ignorée : le lien ne part qu’à l’adresse en attente du compte connecté')]
+    public function testRenvoiAdresseEnvoyeeIgnoree(): void
     {
-        foreach (['', 'pas-un-email'] as $email) {
-            $reponse = $this->post(null, '/users/resend-verification', ['email' => $email]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $autre = UserFactory::new()->emailAValider()->create();
 
-            $this->assertResponseStatusCodeSame(422);
-            $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
-            $this->assertCount(0, $this->mailsEnvoyes());
-        }
+        $this->post($utilisateur, '/users/resend-verification', ['email' => $autre->getPendingEmail()]);
+
+        $this->assertResponseStatusCodeSame(204);
+        $mail = $this->mailEnvoye();
+        $this->assertEmailAddressContains($mail, 'To', (string) $utilisateur->getPendingEmail());
     }
 }

@@ -124,6 +124,7 @@
         "symfony/clock": "8.2.*",
         "symfony/css-selector": "8.2.*",
         "symfony/maker-bundle": "^1.68",
+        "symfony/phpunit-bridge": "8.2.*",
         "symfony/stopwatch": "8.2.*",
         "symfony/web-profiler-bundle": "8.2.*",
         "zenstruck/foundry": "^2.18"

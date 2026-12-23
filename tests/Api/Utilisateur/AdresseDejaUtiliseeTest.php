@@ -165,18 +165,19 @@ final class AdresseDejaUtiliseeTest extends ApiTestCase
         $this->assertMailDeTentative($this->mailEnvoye(), 'prise@dramatoons.test');
     }
 
-    #[TestDox('Redemander le lien pour l’adresse déjà utilisée qu’un compte attend depuis son inscription : même réponse qu’une autre adresse, aucun email')]
+    #[TestDox('Redemander le lien de l’adresse déjà utilisée qu’un compte attend depuis son inscription : même réponse qu’une autre adresse, aucun email')]
     public function testRenvoiDuLien(): void
     {
         $this->titulaire();
         $this->inscription('nouveau', 'prise@dramatoons.test');
         $this->assertResponseStatusCodeSame(201);
+        $libre = UserFactory::new()->emailAValider()->create();
+        $this->mailsEnvoyes();
 
-        $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
-        $prise = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'prise@dramatoons.test']));
-
-        $this->assertSame($inconnue, $prise);
+        $attendLaPrise = static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']);
+        $prise = $this->reponseComparable($this->renvoyerLien($attendLaPrise));
         $this->assertCount(0, $this->mailsEnvoyes());
+        $this->assertSame($this->reponseComparable($this->renvoyerLien($libre)), $prise);
     }
 
     #[TestDox('Une adresse déjà utilisée qui redevient libre, par le retrait de son titulaire, reçoit le lien redemandé et se valide comme toute adresse en attente')]
@@ -188,7 +189,7 @@ final class AdresseDejaUtiliseeTest extends ApiTestCase
         $this->patch($titulaire, '/users/'.$titulaire->getId(), ['email' => null, 'currentPassword' => self::MOT_DE_PASSE]);
         $this->assertResponseIsSuccessful();
 
-        $this->post(null, '/users/resend-verification', ['email' => 'prise@dramatoons.test']);
+        $this->renvoyerLien(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']));
         $this->verifier($this->lienDeVerification('prise@dramatoons.test'));
 
         $this->assertResponseStatusCodeSame(204);

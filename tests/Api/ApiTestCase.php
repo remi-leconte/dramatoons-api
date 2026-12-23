@@ -29,6 +29,9 @@ abstract class ApiTestCase extends BaseApiTestCase
         // requêtes des tests venant de la même IP, les échecs des tests précédents bloqueraient les suivants
         static::getContainer()->get('cache.limiteur_connexion')->clear();
         static::getContainer()->get('cache.limiteur_tentative_adresse')->clear();
+        static::getContainer()->get('cache.limiteur_lien_validation')->clear();
+        static::getContainer()->get('cache.limiteur_inscription')->clear();
+        static::getContainer()->get('cache.limiteur_envoi_mails')->clear();
         BaseDesFuitesSimulee::reinitialiser();
         ServeurMailsSimule::reinitialiser();
         MiseEnFileSimulee::reinitialiser();
@@ -57,6 +60,14 @@ abstract class ApiTestCase extends BaseApiTestCase
             'json' => $donnees,
             'headers' => ['Content-Type' => 'application/ld+json'],
         ]);
+    }
+
+    /**
+     * Redemande le lien de l'adresse en attente de ce compte, comme le bouton du profil.
+     */
+    protected function renvoyerLien(?User $utilisateur): ResponseInterface
+    {
+        return $this->post($utilisateur, '/users/resend-verification', []);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Tests\Api\Utilisateur;
 
 use App\Tests\Api\ApiTestCase;
+use App\Repository\UserRepository;
 use App\Tests\Factory\UserFactory;
 use App\Tests\MiseEnFileSimulee;
 use App\Tests\ServeurMailsSimule;
@@ -74,7 +75,7 @@ final class EnvoiDesMailsTest extends ApiTestCase
         $this->assertMailsGardesDeCote(1);
 
         ServeurMailsSimule::reinitialiser();
-        $this->post(null, '/users/resend-verification', ['email' => 'nouveau@dramatoons.test']);
+        $this->renvoyerLien(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau']));
 
         $this->assertSame(204, $this->verifier($this->lienDeVerification('nouveau@dramatoons.test'))->getStatusCode());
     }

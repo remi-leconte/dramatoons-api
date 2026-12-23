@@ -36,9 +36,9 @@ final class AdresseEnAttenteTest extends ApiTestCase
         return $ligne;
     }
 
-    private function lienPour(string $adresse): string
+    private function lienPour(User $compte, string $adresse): string
     {
-        $this->post(null, '/users/resend-verification', ['email' => $adresse]);
+        $this->renvoyerLien($compte);
         $this->assertResponseStatusCodeSame(204);
 
         return $this->lienDeVerification($adresse);
@@ -100,57 +100,50 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertArrayNotHasKey('pendingEmail', $this->client($compte)->request('GET', '/users/'.$compte->getId())->toArray());
     }
 
-    #[TestDox('Redemander le lien avec une adresse en attente l’envoie à cette adresse, à chaque compte qui l’attend, avec la même réponse que pour une adresse inconnue')]
+    #[TestDox('Redemander le lien l’envoie à l’adresse en attente du compte, pour ce compte seulement, même quand un autre compte attend la même adresse')]
     public function testRenvoiVersLAdresseEnAttente(): void
     {
         $premier = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
-        $second = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
+        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
 
-        $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
-        $this->assertCount(0, $this->mailsEnvoyes());
-        $enAttente = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']));
+        $this->renvoyerLien($premier);
 
-        $this->assertSame($inconnue, $enAttente);
-        $this->assertCount(2, $this->mailsEnvoyes());
-        $ids = [];
-        foreach ($this->mailsEnvoyes() as $mail) {
-            $this->assertEmailAddressContains($mail, 'To', 'attente@dramatoons.test');
-            $this->assertSame(1, preg_match('#[?&;]id=(\d+)#', (string) $mail->getHtmlBody(), $id));
-            $ids[] = (int) $id[1];
-        }
-        sort($ids);
-        $this->assertSame([$premier->getId(), $second->getId()], $ids);
+        $this->assertResponseStatusCodeSame(204);
+        $mail = $this->mailEnvoye();
+        $this->assertEmailAddressContains($mail, 'To', 'attente@dramatoons.test');
+        $this->assertSame(1, preg_match('#[?&;]id=(\d+)#', (string) $mail->getHtmlBody(), $id));
+        $this->assertSame($premier->getId(), (int) $id[1]);
     }
 
-    #[TestDox('Redemander le lien pour une adresse en attente qui est déjà l’email d’un autre compte n’envoie rien au compte qui l’attend, avec la même réponse')]
+    #[TestDox('Redemander le lien d’une adresse en attente qui est déjà l’email d’un autre compte n’envoie rien, avec la même réponse')]
     public function testRenvoiVersUneAdresseDejaUtilisee(): void
     {
         UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test']);
-        UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
+        $attendLaPrise = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
+        $attendUneLibre = UserFactory::createOne(['email' => null, 'pendingEmail' => 'libre@dramatoons.test']);
 
-        $inconnue = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'inconnue@dramatoons.test']));
-        $prise = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => 'attente@dramatoons.test']));
-
-        $this->assertSame($inconnue, $prise);
+        $prise = $this->reponseComparable($this->renvoyerLien($attendLaPrise));
         $this->assertCount(0, $this->mailsEnvoyes());
+
+        $this->assertSame($this->reponseComparable($this->renvoyerLien($attendUneLibre)), $prise);
     }
 
-    #[TestDox('Redemander le lien avec l’email d’un compte, qu’il attende ou non une autre adresse, n’envoie rien à cet email, déjà validé')]
+    #[TestDox('Redemander le lien n’envoie jamais rien à l’email du compte, déjà validé, même avec cet email dans la demande')]
     public function testRenvoiVersLEmailDUnCompteQuiAttendUneAutreAdresse(): void
     {
-        UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
+        $compte = UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
 
-        $this->post(null, '/users/resend-verification', ['email' => 'actuelle@dramatoons.test']);
+        $this->post($compte, '/users/resend-verification', ['email' => 'actuelle@dramatoons.test']);
 
         $this->assertResponseStatusCodeSame(204);
-        $this->assertCount(0, $this->mailsEnvoyes());
+        $this->assertEmailAddressContains($this->mailEnvoye(), 'To', 'attente@dramatoons.test');
     }
 
     #[TestDox('Le lien reçu pour l’adresse en attente d’un compte sans email la valide : elle devient son email, validé ; réutilisé, il redit que l’email est validé')]
     public function testValidation(): void
     {
         $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
 
         $this->verifier($lien);
 
@@ -168,7 +161,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->post(null, '/users/forgot-password', ['email' => 'actuelle@dramatoons.test']);
         $jeton = $this->jetonDuMail('/reset-password', 'actuelle@dramatoons.test');
 
-        $this->verifier($this->lienPour('attente@dramatoons.test'));
+        $this->verifier($this->lienPour($compte, 'attente@dramatoons.test'));
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame(['email' => 'attente@dramatoons.test', 'pending_email' => null], $this->enBase($compte->getId()));
@@ -180,7 +173,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testAdressePriseEntreTemps(): void
     {
         $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
         $titulaire = UserFactory::createOne(['email' => 'ATTENTE@dramatoons.test']);
 
         $reponse = $this->verifier($lien);
@@ -195,7 +188,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testAdressePriseAuMemeInstant(): void
     {
         $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
         $client = $this->client();
         $connexion = static::getContainer()->get('doctrine')->getConnection();
         // L'autre compte prend l'adresse juste après le contrôle de celui-ci, comme deux requêtes simultanées
@@ -244,7 +237,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testRemplacement(bool $parUnAdministrateur): void
     {
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $ancienLien = $this->lienPour('attente@dramatoons.test');
+        $ancienLien = $this->lienPour($compte, 'attente@dramatoons.test');
 
         $this->modifier($compte, $parUnAdministrateur, ['email' => 'nouvelle@dramatoons.test']);
         $nouveauLien = $this->lienDeVerification('nouvelle@dramatoons.test');
@@ -262,7 +255,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testRetrait(bool $parUnAdministrateur): void
     {
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
 
         $this->modifier($compte, $parUnAdministrateur, ['email' => null]);
         $this->assertSame(['email' => null, 'pending_email' => null], $this->enBase($compte->getId()));
@@ -333,7 +326,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testAnnulation(): void
     {
         $compte = UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
 
         $reponse = $this->client($compte)->request('POST', '/users/'.$compte->getId().'/annulation-adresse');
 
@@ -360,7 +353,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testNouveauMotDePasseDepuisLeProfil(): void
     {
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
 
         $this->modifier($compte, false, ['plainPassword' => 'nouveau mot de passe']);
 
@@ -373,7 +366,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
     public function testNouveauMotDePasseParLeLien(): void
     {
         $compte = UserFactory::createOne(['email' => 'actuelle@dramatoons.test', 'pendingEmail' => 'attente@dramatoons.test']);
-        $lien = $this->lienPour('attente@dramatoons.test');
+        $lien = $this->lienPour($compte, 'attente@dramatoons.test');
         $this->post(null, '/users/forgot-password', ['email' => 'actuelle@dramatoons.test']);
         $jeton = $this->jetonDuMail('/reset-password', 'actuelle@dramatoons.test');
 
@@ -452,7 +445,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertSame(['email' => null, 'pending_email' => null], $this->enBase($comptes['sans email']->getId()));
         $this->assertCount(0, $this->mailsEnvoyes());
 
-        $this->lienPour('nonvalide@dramatoons.test');
+        $this->lienPour($comptes['non validé'], 'nonvalide@dramatoons.test');
     }
 
     #[TestDox('Un changement de login seul garde l’adresse en attente')]

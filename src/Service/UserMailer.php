@@ -9,6 +9,8 @@ use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\RateLimiter\RateLimit;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Psr\Clock\ClockInterface;
 
 final class UserMailer
@@ -21,12 +23,22 @@ final class UserMailer
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
         private ClockInterface $clock,
+        private RateLimiterFactoryInterface $lienValidationLimiter,
         #[Autowire(env: 'FRONTEND_URL')]
         private string $frontendUrl
     ) {}
 
-    public function sendVerificationEmail(User $user): void
+    /**
+     * Limité par adresse, tous comptes confondus : au-delà de la limite, rien ne part.
+     */
+    public function sendVerificationEmail(User $user): RateLimit
     {
+        // L'adresse n'est pas écrite en clair dans Redis
+        $limite = $this->lienValidationLimiter->create(hash('sha256', mb_strtolower($this->adresseAValider($user))))->consume();
+        if (!$limite->isAccepted()) {
+            return $limite;
+        }
+
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
@@ -41,6 +53,8 @@ final class UserMailer
             ]);
 
         $this->mailer->send($email);
+
+        return $limite;
     }
 
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
