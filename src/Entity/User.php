@@ -165,7 +165,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Renvoie le lien de vérification de l\'adresse en attente de son propre compte.',
-                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 de `type` `lien-deja-envoye`, avec `Retry-After`, sans email. Au plus 5 liens pour tout le site, puis un toutes les 12 minutes : au-delà, 429 de `type` `trop-de-liens`, avec `Retry-After`, sans email.'
+                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors, mais les limites ci-dessous comptent cette demande comme pour une autre adresse). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 de `type` `lien-deja-envoye`, avec `Retry-After`, sans email. Au plus 5 liens pour tout le site, puis un toutes les 12 minutes : au-delà, 429 de `type` `trop-de-liens`, avec `Retry-After`, sans email.'
             )
         ),
         new Post(

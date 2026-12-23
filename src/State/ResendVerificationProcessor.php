@@ -26,12 +26,16 @@ final class ResendVerificationProcessor implements ProcessorInterface
         \assert($utilisateur instanceof User);
         $adresse = $utilisateur->getPendingEmail();
 
-        // Une adresse déjà celle d'un autre compte ne reçoit jamais de lien pour celui-ci (fiche 0015)
-        if (null === $adresse || null !== $this->userRepository->findOneBy(['email' => $adresse])) {
+        if (null === $adresse) {
             return null;
         }
 
-        $this->userMailer->sendVerificationEmail($utilisateur);
+        // Une adresse déjà celle d'un autre compte ne reçoit jamais de lien pour celui-ci (fiche 0015)
+        if (null !== $this->userRepository->findOneBy(['email' => $adresse])) {
+            $this->userMailer->limiterLienValidation($utilisateur);
+        } else {
+            $this->userMailer->sendVerificationEmail($utilisateur);
+        }
 
         return null;
     }

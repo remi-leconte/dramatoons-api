@@ -165,6 +165,51 @@ final class LimitesEmailsTest extends ApiTestCase
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
+    #[TestDox('Une adresse déjà l’email d’un autre compte passe par la limite de son adresse comme une adresse libre : même réponse aux mêmes demandes, sans jamais de lien')]
+    public function testAdresseDejaUtiliseeLimiteeParAdresse(): void
+    {
+        UserFactory::createOne(['email' => 'titulaire@dramatoons.test']);
+        $prise = UserFactory::createOne(['email' => null, 'pendingEmail' => 'titulaire@dramatoons.test']);
+
+        // Mêmes réponses que testRenvoiAuDelaDeLaLimite, pour une adresse libre
+        for ($i = 1; $i <= 3; ++$i) {
+            $this->assertSame(204, $this->renvoyerLien($prise)->getStatusCode());
+            $this->assertSame(0, $this->nombreDeLiens('titulaire@dramatoons.test'));
+        }
+        $this->assertAttente($this->renvoyerLien($prise), 1200, self::LIEN_DEJA_ENVOYE, LienValidationRefuseException::TYPE_ADRESSE);
+    }
+
+    #[TestDox('Une adresse déjà l’email d’un autre compte, saisie à l’inscription ou dans le profil, compte dans la limite de son adresse et dans celle du site, sans jamais de lien (un administrateur à l’email validé reçoit un refus)')]
+    public function testAdresseDejaUtiliseeSaisieCompteDansLesLimites(): void
+    {
+        UserFactory::createOne(['email' => 'prise@dramatoons.test']);
+        $this->assertSame(201, $this->inscription(['login' => 'inscrit', 'email' => 'prise@dramatoons.test'])->getStatusCode());
+        $compte = UserFactory::new()->avecMotDePasse('secret')->create();
+        $this->assertSame(200, $this->patch($compte, '/users/'.$compte->getId(), ['email' => 'prise@dramatoons.test', 'currentPassword' => 'secret'])->getStatusCode());
+        $this->assertSame(201, $this->inscription(['login' => 'second-inscrit', 'email' => 'prise@dramatoons.test'])->getStatusCode());
+        $this->assertSame(0, $this->nombreDeLiens('prise@dramatoons.test'));
+
+        $this->assertAttente($this->renvoyerLien($compte), 1200, self::LIEN_DEJA_ENVOYE, LienValidationRefuseException::TYPE_ADRESSE);
+
+        // Les 3 saisies ont pris 3 des 5 liens du site
+        $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-1@dramatoons.test']))->getStatusCode());
+        $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-2@dramatoons.test']))->getStatusCode());
+        $this->assertAttente($this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-3@dramatoons.test'])), 720, self::TROP_DE_LIENS, LienValidationRefuseException::TYPE_SITE);
+    }
+
+    #[TestDox('Une fois les 5 liens du site envoyés, une adresse déjà l’email d’un autre compte reçoit le même refus qu’une adresse libre, et une telle adresse compte dans les 5 liens du site')]
+    public function testAdresseDejaUtiliseeLimiteeParLeSite(): void
+    {
+        UserFactory::createOne(['email' => 'titulaire@dramatoons.test']);
+        $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'titulaire@dramatoons.test']));
+        for ($i = 1; $i <= 4; ++$i) {
+            $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-'.$i.'@dramatoons.test']))->getStatusCode());
+        }
+
+        $this->assertAttente($this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'titulaire@dramatoons.test'])), 720, self::TROP_DE_LIENS, LienValidationRefuseException::TYPE_SITE);
+        $this->assertAttente($this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'libre@dramatoons.test'])), 720, self::TROP_DE_LIENS, LienValidationRefuseException::TYPE_SITE);
+    }
+
     #[TestDox('Au-delà des 5 liens du site, une inscription depuis une autre adresse internet crée le compte comme d’habitude, sans email')]
     public function testInscriptionAuDelaDuPlafondDuSite(): void
     {

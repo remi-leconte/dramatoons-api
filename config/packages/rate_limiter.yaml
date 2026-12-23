@@ -33,7 +33,7 @@ framework:
             rate: { interval: '20 minutes' }
             cache_pool: cache.limiteur_lien_validation
         # Liens de vérification de tout le site, après la limite par adresse : les adresses internet d'un attaquant ne
-        # remplissent pas la file des mails, et les mails des lecteurs gardent leur place sous le plafond du worker
+        # remplissent pas la file des mails par des liens de vérification
         liens_validation_site:
             policy: token_bucket
             limit: 5

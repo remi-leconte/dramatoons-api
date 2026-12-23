@@ -107,9 +107,13 @@ final class UserProcessor implements ProcessorInterface
         }
 
         // En dernier : une erreur de mise en file ne doit empêcher ni l'invalidation des liens ni la coupure des sessions
-        if ($nouvelleAdresse && null === $titulaire) {
+        if ($nouvelleAdresse) {
             try {
-                $this->userMailer->sendVerificationEmail($data);
+                if (null === $titulaire) {
+                    $this->userMailer->sendVerificationEmail($data);
+                } else {
+                    $this->userMailer->limiterLienValidation($data);
+                }
             } catch (LienValidationRefuseException) {
                 // Même réponse : le lecteur redemande le lien depuis son profil, où le refus s'affiche
             }
