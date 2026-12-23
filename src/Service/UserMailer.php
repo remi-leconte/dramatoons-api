@@ -28,8 +28,6 @@ final class UserMailer
     public function sendVerificationEmail(User $user): void
     {
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
-        // Limite : verify-email-bundle 1.18 appelle UriSigner::sign() sans expiration, déprécié en Symfony 8.2 ; cela cassera
-        // en Symfony 9 si le bundle n'est pas corrigé d'ici là
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())

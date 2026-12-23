@@ -174,7 +174,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (_expiration, expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
             )
         )
     ]

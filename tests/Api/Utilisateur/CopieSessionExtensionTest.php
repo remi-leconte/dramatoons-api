@@ -127,7 +127,7 @@ final class CopieSessionExtensionTest extends ApiTestCase
         $jeton = $this->connexionExtension()['refresh_token'];
         $doctrine = static::getContainer()->get('doctrine');
         $doctrine->getRepository(RefreshToken::class)->findOneBy(['refreshToken' => $jeton])
-            ->setValid(new \DateTime('-1 minute'))->setFamilyValid(new \DateTime('-1 minute'));
+            ->setValid(new \DateTimeImmutable('-1 minute'))->setFamilyValid(new \DateTimeImmutable('-1 minute'));
         $doctrine->getManager()->flush();
 
         [$code] = $this->renouveler($jeton);

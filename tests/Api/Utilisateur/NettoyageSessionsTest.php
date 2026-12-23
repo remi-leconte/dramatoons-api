@@ -124,9 +124,9 @@ final class NettoyageSessionsTest extends ApiTestCase
         $valable = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
 
         $jetons = static::getContainer()->get('doctrine')->getRepository(RefreshToken::class);
-        $jetons->findOneBy(['refreshToken' => $expire])->setValid(new \DateTime('-1 minute'));
+        $jetons->findOneBy(['refreshToken' => $expire])->setValid(new \DateTimeImmutable('-1 minute'));
         // Le jeton valable arrive presque à échéance : il ne doit pas être pris pour expiré
-        $jetons->findOneBy(['refreshToken' => $valable])->setValid(new \DateTime('+1 minute'));
+        $jetons->findOneBy(['refreshToken' => $valable])->setValid(new \DateTimeImmutable('+1 minute'));
         static::getContainer()->get('doctrine')->getManager()->flush();
 
         static::getContainer()->get(MessageBusInterface::class)->dispatch($this->message($this->planning()->getRecurringMessages()[0]));
