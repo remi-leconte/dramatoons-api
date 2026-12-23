@@ -198,7 +198,7 @@ final class CompteTest extends ApiTestCase
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+15 days'))->getTimestamp(), $this->jeton($connexion['refresh_token'])->getValid()->getTimestamp(), 60);
 
         // Jeton vieilli de 10 jours : le renouvellement doit repartir pour 15 jours, pas garder l'échéance de la connexion
-        $this->jeton($connexion['refresh_token'])->setValid(new \DateTime('+5 days'));
+        $this->jeton($connexion['refresh_token'])->setValid(new \DateTimeImmutable('+5 days'));
         static::getContainer()->get('doctrine')->getManager()->flush();
 
         $renouvellement = $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $connexion['refresh_token']]])->toArray();
@@ -213,7 +213,7 @@ final class CompteTest extends ApiTestCase
     {
         UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
         $jeton = $this->connexion('lecteur', 'secret')->toArray()['refresh_token'];
-        $this->jeton($jeton)->setValid(new \DateTime('-1 minute'));
+        $this->jeton($jeton)->setValid(new \DateTimeImmutable('-1 minute'));
         static::getContainer()->get('doctrine')->getManager()->flush();
 
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $jeton]]);
@@ -229,7 +229,7 @@ final class CompteTest extends ApiTestCase
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+60 days'))->getTimestamp(), $this->jeton($jeton)->getFamilyValid()->getTimestamp(), 60);
 
         // Connexion faite il y a 58 jours : le renouvellement ne donne que les 2 jours qui restent
-        $echeance = new \DateTime('+2 days');
+        $echeance = new \DateTimeImmutable('+2 days');
         $this->jeton($jeton)->setFamilyValid($echeance);
         static::getContainer()->get('doctrine')->getManager()->flush();
 
@@ -240,7 +240,7 @@ final class CompteTest extends ApiTestCase
         $this->assertSame($echeance->getTimestamp(), $nouveau->getValid()->getTimestamp());
 
         // Les 60 jours passés, la session est refusée, même avec un jeton utilisé la veille
-        $nouveau->setFamilyValid(new \DateTime('-1 minute'))->setValid(new \DateTime('-1 minute'));
+        $nouveau->setFamilyValid(new \DateTimeImmutable('-1 minute'))->setValid(new \DateTimeImmutable('-1 minute'));
         static::getContainer()->get('doctrine')->getManager()->flush();
         $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $renouvellement['refresh_token']]]);
         $this->assertResponseStatusCodeSame(401);

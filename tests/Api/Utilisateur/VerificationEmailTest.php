@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\TestDox;
 
 #[TestDox('Vérification de l’email : lien valable 1 h (POST /users/verify et /users/resend-verification)')]
@@ -21,14 +22,16 @@ final class VerificationEmailTest extends ApiTestCase
      * échéance dans la même seconde, que le bundle lit avec time(), qu'une horloge simulée ne change pas.
      *
      * La signature porte une expiration de Symfony (2 h), parce que Symfony 8.2 déprécie une signature sans expiration ;
-     * 2 h dépasse toute échéance testée, donc seule celle du bundle (`expires`) décide. Ces liens ont ainsi un paramètre
-     * `_expiration` de plus que ceux du mail, signé avec les autres : il ne change pas ce que vérifient les tests.
+     * 2 h dépasse toute échéance testée, donc seule celle du bundle (`expires`) décide. Leur `_expiration` diffère donc
+     * de celle des liens du mail, que le bundle aligne sur `expires`.
+     *
+     * Sans expiration de signature, le lien est fait comme avant verify-email-bundle 1.19, sans `_expiration`.
      */
-    private function lienSigne(User $utilisateur, int $echeance): string
+    private function lienSigne(User $utilisateur, int $echeance, bool $avecExpirationDeSignature = true): string
     {
         $jeton = static::getContainer()->get('symfonycasts.verify_email.token_generator')->createToken((string) $utilisateur->getId(), (string) ($utilisateur->getPendingEmail() ?? $utilisateur->getEmail()));
         $lien = static::getContainer()->get('symfonycasts.verify_email.uri_signer')
-            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), new \DateInterval('PT2H'));
+            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), $avecExpirationDeSignature ? new \DateInterval('PT2H') : null);
 
         return (string) parse_url($lien, \PHP_URL_QUERY);
     }
@@ -52,7 +55,8 @@ final class VerificationEmailTest extends ApiTestCase
         $lien = $this->lienDeVerification('nouveau@dramatoons.test');
         parse_str($lien, $parametres);
         ksort($parametres);
-        $this->assertSame(['expires', 'id', 'signature', 'token'], array_keys($parametres));
+        $this->assertSame(['_expiration', 'expires', 'id', 'signature', 'token'], array_keys($parametres));
+        $this->assertSame($parametres['expires'], $parametres['_expiration']);
         $this->assertSame((string) static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->getId(), $parametres['id']);
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+1 hour'))->getTimestamp(), $this->expiration($lien), 60);
         $mail = $this->mailEnvoye();
@@ -74,6 +78,26 @@ final class VerificationEmailTest extends ApiTestCase
         $this->verifier($lien);
         $this->assertResponseIsSuccessful();
         $this->assertTrue(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->isVerified());
+    }
+
+    #[TestDox('Un lien envoyé avant la mise à jour du bundle, sans _expiration, reste accepté jusqu’à son échéance, puis est refusé : 400')]
+    #[IgnoreDeprecations]
+    public function testLienSansExpirationDeSignature(): void
+    {
+        // Comme l'ancien bundle, qui signait sans expiration
+        $this->expectUserDeprecationMessageMatches('/Not passing an expiration/');
+        $valable = UserFactory::createOne(['verified' => false]);
+        $expire = UserFactory::createOne(['verified' => false]);
+
+        $this->verifier($this->lienSigne($expire, time() - 60, false));
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertFalse($this->utilisateur($expire->getId())->isVerified());
+
+        $lien = $this->lienSigne($valable, time() + 1800, false);
+        $this->assertStringNotContainsString('_expiration', $lien);
+        $this->verifier($lien);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertTrue($this->utilisateur($valable->getId())->isVerified());
     }
 
     #[TestDox('Un lien expiré est refusé : 400, l’email reste non vérifié')]

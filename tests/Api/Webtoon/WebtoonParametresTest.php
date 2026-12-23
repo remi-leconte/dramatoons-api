@@ -277,9 +277,12 @@ final class WebtoonParametresTest extends ApiTestCase
         foreach (['mode', 'title', 'status[]', 'exclude_status[]', 'statusWebtoon', 'id', 'publish', 'sortBy', 'sortOrder', 'page', 'itemsPerPage', 'pagination'] as $nom) {
             $this->assertArrayHasKey($nom, $parametres, $nom);
         }
-        foreach (['mode', 'title', 'status', 'exclude_status', 'statusWebtoon', 'id', 'publish', 'sortBy', 'sortOrder'] as $nom) {
+        foreach (['mode', 'title', 'status[]', 'exclude_status[]', 'statusWebtoon', 'id', 'publish', 'sortBy', 'sortOrder'] as $nom) {
             $this->assertNotEmpty($parametres[$nom]['description'] ?? null, $nom.' sans description');
         }
+        // La forme sans crochets est refusée par la validation : elle ne doit pas être documentée
+        $this->assertArrayNotHasKey('status', $parametres);
+        $this->assertArrayNotHasKey('exclude_status', $parametres);
         $this->assertTrue($parametres['mode']['required']);
         $this->assertSame(WebtoonProvider::MODES, $parametres['mode']['schema']['enum']);
     }
