@@ -3,6 +3,7 @@
 namespace App\Tests\Api\Utilisateur;
 
 use App\Repository\UserRepository;
+use App\Service\LienValidationRefuseException;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use PHPUnit\Framework\Attributes\Group;
@@ -11,13 +12,14 @@ use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
-#[TestDox('Limites des emails : 3 liens de vérification par adresse puis un toutes les 20 minutes, 5 inscriptions par heure et par adresse internet, plafond d’envoi par jour')]
+#[TestDox('Limites des emails : 3 liens de vérification par adresse puis un toutes les 20 minutes, 5 liens pour tout le site puis un toutes les 12 minutes, 5 inscriptions par heure et par adresse internet, plafond d’envoi par jour')]
 final class LimitesEmailsTest extends ApiTestCase
 {
     private const IP = '203.0.113.10';
     private const AUTRE_IP = '198.51.100.20';
     private const MOT_DE_PASSE = 'mon secret de lecture';
     private const LIEN_DEJA_ENVOYE = 'Un lien a déjà été envoyé récemment à cette adresse.';
+    private const TROP_DE_LIENS = 'Trop de demandes de liens en ce moment.';
 
     /**
      * @param array<string, mixed> $donnees
@@ -33,10 +35,13 @@ final class LimitesEmailsTest extends ApiTestCase
         return \count(array_filter($this->mailsEnvoyes(), fn ($mail) => str_contains((string) $mail->getSubject(), 'Validez') && $mail->getTo()[0]->getAddress() === $adresse));
     }
 
-    private function assertAttente(ResponseInterface $reponse, int $maximum, string $message): void
+    private function assertAttente(ResponseInterface $reponse, int $maximum, string $message, ?string $type = null): void
     {
         $this->assertSame(429, $reponse->getStatusCode());
         $this->assertSame($message, $reponse->toArray(false)['detail']);
+        if (null !== $type) {
+            $this->assertSame($type, $reponse->toArray(false)['type']);
+        }
         $attente = (int) $reponse->getHeaders(false)['retry-after'][0];
         $this->assertGreaterThanOrEqual(1, $attente);
         // L'échéance tombe en cours de seconde : time() la fait paraître jusqu'à une seconde plus loin
@@ -64,7 +69,7 @@ final class LimitesEmailsTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
         $this->mailsEnvoyes();
 
-        $this->assertAttente($this->renvoyerLien($compte), 1200, self::LIEN_DEJA_ENVOYE);
+        $this->assertAttente($this->renvoyerLien($compte), 1200, self::LIEN_DEJA_ENVOYE, LienValidationRefuseException::TYPE_ADRESSE);
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
@@ -77,7 +82,7 @@ final class LimitesEmailsTest extends ApiTestCase
             $this->assertSame(204, $this->renvoyerLien($compte)->getStatusCode());
             $this->assertCount(1, $this->mailsEnvoyes());
         }
-        $this->assertAttente($this->renvoyerLien($compte), 1200, self::LIEN_DEJA_ENVOYE);
+        $this->assertAttente($this->renvoyerLien($compte), 1200, self::LIEN_DEJA_ENVOYE, LienValidationRefuseException::TYPE_ADRESSE);
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
@@ -146,6 +151,62 @@ final class LimitesEmailsTest extends ApiTestCase
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame(1, $this->nombreDeLiens('autre@dramatoons.test'));
+    }
+
+    #[TestDox('Le site envoie au plus 5 liens de vérification d’un coup, toutes adresses confondues : le lien redemandé au-delà est refusé, 429 de type « trop-de-liens » avec l’attente (au plus 12 minutes), sans email')]
+    public function testCinqLiensPourToutLeSite(): void
+    {
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-'.$i.'@dramatoons.test']))->getStatusCode());
+            $this->assertCount(1, $this->mailsEnvoyes());
+        }
+
+        $this->assertAttente($this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-6@dramatoons.test'])), 720, self::TROP_DE_LIENS, LienValidationRefuseException::TYPE_SITE);
+        $this->assertCount(0, $this->mailsEnvoyes());
+    }
+
+    #[TestDox('Au-delà des 5 liens du site, une inscription depuis une autre adresse internet crée le compte comme d’habitude, sans email')]
+    public function testInscriptionAuDelaDuPlafondDuSite(): void
+    {
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-'.$i.'@dramatoons.test']));
+        }
+        $this->mailsEnvoyes();
+
+        $reponse = $this->inscription(['login' => 'nouveau', 'email' => 'nouveau@dramatoons.test'], self::AUTRE_IP);
+
+        $this->assertSame(201, $reponse->getStatusCode());
+        $this->assertSame(0, $this->nombreDeLiens('nouveau@dramatoons.test'));
+        $this->assertSame('nouveau@dramatoons.test', static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])?->getPendingEmail());
+    }
+
+    #[TestDox('Un lien refusé par la limite de son adresse ne compte pas dans celle du site')]
+    public function testRefusParAdresseNeComptePasPourLeSite(): void
+    {
+        $compte = UserFactory::createOne(['email' => null, 'pendingEmail' => 'victime@dramatoons.test']);
+        for ($i = 1; $i <= 10; ++$i) {
+            $this->renvoyerLien($compte);
+        }
+        $this->assertResponseStatusCodeSame(429);
+
+        $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'autre-1@dramatoons.test']))->getStatusCode());
+        $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'autre-2@dramatoons.test']))->getStatusCode());
+        $this->assertSame(429, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'autre-3@dramatoons.test']))->getStatusCode());
+    }
+
+    #[Group('time-sensitive')]
+    #[TestDox('12 minutes après les 5 liens du site, un nouveau lien peut partir, et un seul')]
+    public function testNouveauLienDuSiteApresDouzeMinutes(): void
+    {
+        for ($i = 1; $i <= 5; ++$i) {
+            $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-'.$i.'@dramatoons.test']));
+        }
+        $this->assertSame(429, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-6@dramatoons.test']))->getStatusCode());
+
+        ClockMock::sleep(12 * 60);
+
+        $this->assertSame(204, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-7@dramatoons.test']))->getStatusCode());
+        $this->assertSame(429, $this->renvoyerLien(UserFactory::createOne(['email' => null, 'pendingEmail' => 'lecteur-8@dramatoons.test']))->getStatusCode());
     }
 
     #[TestDox('Une adresse internet crée au plus 5 comptes par heure : la sixième inscription est refusée, 429 avec l’attente (au plus 1 h), et aucun compte n’est créé')]

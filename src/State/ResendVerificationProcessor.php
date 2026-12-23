@@ -8,7 +8,6 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\UserMailer;
 use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
  * @implements ProcessorInterface<null, null>
@@ -32,10 +31,7 @@ final class ResendVerificationProcessor implements ProcessorInterface
             return null;
         }
 
-        $limite = $this->userMailer->sendVerificationEmail($utilisateur);
-        if (!$limite->isAccepted()) {
-            throw new TooManyRequestsHttpException(max(1, $limite->getRetryAfter()->getTimestamp() - time()), 'Un lien a déjà été envoyé récemment à cette adresse.');
-        }
+        $this->userMailer->sendVerificationEmail($utilisateur);
 
         return null;
     }

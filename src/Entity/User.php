@@ -48,7 +48,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[MotDePasseActuelExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.", groups: [GroupesValidationCompte::ADRESSE_UNIQUE])]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
-// Le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
+// Pour la version précédente, dont le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
 #[ORM\Index(columns: ['pending_email'])]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ApiResource(
@@ -77,7 +77,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             validationContext: ['groups' => ['Default', 'user:create']],
             processor: UserProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                description: 'Inscription. Au plus 5 comptes créés par heure depuis une même IP (en IPv6, un même réseau /64) : au-delà, 429 avec `Retry-After`, aucun compte créé ; une inscription refusée par la validation (422) ne compte pas. Une adresse reçoit au plus 3 liens de vérification, puis un toutes les 20 minutes, tous comptes confondus : au-delà, même réponse, sans email.'
+                description: 'Inscription. Au plus 5 comptes créés par heure depuis une même IP (en IPv6, un même réseau /64) : au-delà, 429 avec `Retry-After`, aucun compte créé ; une inscription refusée par la validation (422) ne compte pas. Une adresse reçoit au plus 3 liens de vérification, puis un toutes les 20 minutes, tous comptes confondus, et le site en envoie au plus 5, puis un toutes les 12 minutes : au-delà, même réponse, sans email.'
             )
         ),
         new Patch(
@@ -165,7 +165,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Renvoie le lien de vérification de l\'adresse en attente de son propre compte.',
-                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 avec `Retry-After`, sans email.'
+                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 de `type` `lien-deja-envoye`, avec `Retry-After`, sans email. Au plus 5 liens pour tout le site, puis un toutes les 12 minutes : au-delà, 429 de `type` `trop-de-liens`, avec `Retry-After`, sans email.'
             )
         ),
         new Post(
