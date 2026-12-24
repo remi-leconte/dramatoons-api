@@ -229,6 +229,8 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[ORM\Column(length: 255, unique: true)]
     #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
     #[Assert\NotBlank(message: "Le login est obligatoire.")]
+    // \z et non $, qui laisserait passer un saut de ligne final
+    #[Assert\Regex(pattern: '/^[A-Za-z0-9_-]{4,30}\z/', message: "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).")]
     private ?string $login = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
