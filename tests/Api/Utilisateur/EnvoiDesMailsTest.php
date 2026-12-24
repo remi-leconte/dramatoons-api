@@ -38,6 +38,7 @@ final class EnvoiDesMailsTest extends ApiTestCase
         $habituelle = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => UserFactory::createOne()->getEmail()]));
         $this->assertCount(1, $this->mailsEnvoyes());
         ServeurMailsSimule::panne();
+        $this->rechargerLimiteDuMotDePasseOublie();
 
         $pendantLaPanne = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => $email]));
 
@@ -91,11 +92,13 @@ final class EnvoiDesMailsTest extends ApiTestCase
         ServeurMailsSimule::reinitialiser();
 
         $horloge->modify('+16 minutes');
+        $this->rechargerLimiteDuMotDePasseOublie();
         $this->post(null, '/users/forgot-password', ['email' => $email]);
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $this->mailsEnvoyes());
 
         $horloge->modify('+4 minutes');
+        $this->rechargerLimiteDuMotDePasseOublie();
         $this->post(null, '/users/forgot-password', ['email' => $email]);
         $jeton = $this->jetonDuMail('/reset-password', $email);
 

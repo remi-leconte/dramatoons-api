@@ -316,6 +316,7 @@ final class AdresseEnAttenteTest extends ApiTestCase
         UserFactory::createOne(['email' => null, 'pendingEmail' => 'attente@dramatoons.test']);
 
         $inconnue = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'inconnue@dramatoons.test']));
+        $this->rechargerLimiteDuMotDePasseOublie();
         $enAttente = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'attente@dramatoons.test']));
 
         $this->assertSame($inconnue, $enAttente);

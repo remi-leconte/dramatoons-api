@@ -15,6 +15,16 @@ messenger:
                 delay: 60000
                 multiplier: 3
             rate_limiter: envoi_mails
+        # Liens de vérification et de mot de passe oublié, que le worker lit avant async : des alertes et des avis en
+        # attente ne les retardent pas. Même plafond, et même compteur, que async
+        async_liens:
+            dsn: 'doctrine://default?queue_name=liens&auto_setup=0'
+            failure_transport: failed
+            retry_strategy:
+                max_retries: 3
+                delay: 60000
+                multiplier: 3
+            rate_limiter: envoi_mails
         failed: 'doctrine://default?queue_name=failed&auto_setup=0'
 
     routing:
@@ -25,4 +35,5 @@ when@test:
         transports:
             # Sérialisés comme par Doctrine : un mail que le worker ne pourrait pas relire fait échouer les tests
             async: 'in-memory://?serialize=true'
+            async_liens: 'in-memory://?serialize=true'
             failed: 'in-memory://?serialize=true'

@@ -32,6 +32,8 @@ abstract class ApiTestCase extends BaseApiTestCase
         static::getContainer()->get('cache.limiteur_lien_validation')->clear();
         static::getContainer()->get('cache.limiteur_inscription')->clear();
         static::getContainer()->get('cache.limiteur_envoi_mails')->clear();
+        static::getContainer()->get('cache.limiteur_mot_de_passe_oublie')->clear();
+        static::getContainer()->get('cache.limiteur_modifications_compte')->clear();
         BaseDesFuitesSimulee::reinitialiser();
         ServeurMailsSimule::reinitialiser();
         MiseEnFileSimulee::reinitialiser();
@@ -68,6 +70,15 @@ abstract class ApiTestCase extends BaseApiTestCase
     protected function renvoyerLien(?User $utilisateur): ResponseInterface
     {
         return $this->post($utilisateur, '/users/resend-verification', []);
+    }
+
+    /**
+     * Rend son jeton à la limite des liens de mot de passe oublié de tout le site (un d'un coup), pour un test qui en
+     * demande plusieurs sans étudier cette limite (LimitesAutresEmailsTest l'étudie).
+     */
+    protected function rechargerLimiteDuMotDePasseOublie(): void
+    {
+        static::getContainer()->get('cache.limiteur_mot_de_passe_oublie')->clear();
     }
 
     /**
@@ -129,7 +140,7 @@ abstract class ApiTestCase extends BaseApiTestCase
      */
     protected function mailsEnvoyes(): array
     {
-        static::consumeQueuedMessages('async');
+        static::traiterLesFilesDesMails();
         $mails = [];
         foreach ($this->getMailerEvents() as $evenement) {
             if (!$evenement->isQueued()) {
@@ -148,14 +159,27 @@ abstract class ApiTestCase extends BaseApiTestCase
      */
     protected function assertMailsGardesDeCote(int $nombre): void
     {
-        try {
-            static::consumeQueuedMessages('async');
-            $this->fail('Le traitement de la file aurait dû échouer');
-        } catch (HandlerFailedException $exception) {
-            $this->assertInstanceOf(TransportException::class, $exception->getPrevious());
+        $echecs = 0;
+        foreach (['async_liens', 'async'] as $file) {
+            try {
+                static::consumeQueuedMessages($file);
+            } catch (HandlerFailedException $exception) {
+                $this->assertInstanceOf(TransportException::class, $exception->getPrevious());
+                ++$echecs;
+            }
         }
+        $this->assertGreaterThan(0, $echecs, 'Le traitement de la file aurait dû échouer');
         $this->assertQueuedMessageCount($nombre, 'failed', SendEmailMessage::class);
         $this->assertEmailCount(0);
+    }
+
+    /**
+     * Dans l'ordre du worker, la file des liens d'abord ; pas les mails gardés de côté.
+     */
+    protected static function traiterLesFilesDesMails(): void
+    {
+        static::consumeQueuedMessages('async_liens');
+        static::consumeQueuedMessages('async');
     }
 
     protected function mailEnvoye(): Email

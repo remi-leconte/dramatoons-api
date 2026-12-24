@@ -31,6 +31,8 @@ final class UserProcessor implements ProcessorInterface
         private CoupureSessions $coupureSessions,
         private UserRepository $userRepository,
         private RateLimiterFactoryInterface $tentativeAdresseLimiter,
+        private RateLimiterFactoryInterface $tentativesAdresseSiteLimiter,
+        private RateLimiterFactoryInterface $modificationsCompteLimiter,
         private RateLimiterFactoryInterface $inscriptionLimiter,
         private RequestStack $requestStack,
         private Security $security
@@ -80,6 +82,16 @@ final class UserProcessor implements ProcessorInterface
         $loginChanged = $previousData instanceof User && $previousData->getLogin() !== $data->getLogin();
         $roleChanged = $previousData instanceof User && $previousData->getRole() !== $data->getRole();
 
+        // Le changement est limité, pas son alerte ni son avis, qui partent toujours
+        $auteur = $this->security->getUser();
+        $parLuiMeme = !$isNew && $auteur instanceof User && $auteur->getId() === $data->getId();
+        if ($parLuiMeme && ($passwordChanged || $loginChanged || $nouvelleAdresse || $retrait)) {
+            $limite = $this->modificationsCompteLimiter->create((string) $data->getId())->consume();
+            if (!$limite->isAccepted()) {
+                throw new TropDeModificationsException($limite);
+            }
+        }
+
         // On persiste en BDD via le processeur d'API Platform
         try {
             $result = $this->persistProcessor->process($data, $operation, $uriVariables, $context);
@@ -118,7 +130,9 @@ final class UserProcessor implements ProcessorInterface
                 // Même réponse : le lecteur redemande le lien depuis son profil, où le refus s'affiche
             }
         }
-        if (null !== $titulaire && $this->tentativeAdresseLimiter->create((string) $titulaire->getId())->consume()->isAccepted()) {
+        if (null !== $titulaire
+            && $this->tentativeAdresseLimiter->create((string) $titulaire->getId())->consume()->isAccepted()
+            && $this->tentativesAdresseSiteLimiter->create()->consume()->isAccepted()) {
             $this->userMailer->sendAvisTentativeAdresse($titulaire);
         }
         if ($nouvelleAdresse && null !== $ancienneAdresse) {
@@ -132,8 +146,7 @@ final class UserProcessor implements ProcessorInterface
                 $this->userMailer->sendAlerteMotDePasse($data);
             }
             if ($loginChanged) {
-                $auteur = $this->security->getUser();
-                $this->userMailer->sendAlerteLogin($data, !$auteur instanceof User || $auteur->getId() !== $data->getId());
+                $this->userMailer->sendAlerteLogin($data, !$parLuiMeme);
             }
         }
 

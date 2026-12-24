@@ -17,6 +17,8 @@ final class UserMailer
     // Écrit dans chaque mail, pas en en-tête par défaut de mailer.yaml, qui ne s'ajoute qu'à l'envoi : un mail en file
     // garde ainsi son expéditeur, même envoyé par le worker d'une version précédente
     private const EXPEDITEUR = 'Dramatoons <contact@dramatoons.ovh>';
+    // Transport que le worker lit avant les autres mails : un lien expire en 1 h
+    private const FILE_DES_LIENS = 'async_liens';
 
     public function __construct(
         private MailerInterface $mailer,
@@ -51,6 +53,7 @@ final class UserMailer
                 'login' => $user->getLogin(),
                 'lien' => sprintf('%s/verify?%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
             ]);
+        $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 
         $this->mailer->send($email);
     }
@@ -85,6 +88,7 @@ final class UserMailer
                 'login' => $user->getLogin(),
                 'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
+        $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 
         $this->mailer->send($email);
     }

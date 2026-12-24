@@ -17,6 +17,7 @@ final class MotDePasseOublieTest extends ApiTestCase
 
     private function demanderLien(string $email): string
     {
+        $this->rechargerLimiteDuMotDePasseOublie();
         $this->post(null, '/users/forgot-password', ['email' => $email]);
         $this->assertResponseIsSuccessful();
 
@@ -43,6 +44,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $connu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => UserFactory::createOne()->getEmail()]));
         $this->assertCount(1, $this->mailsEnvoyes());
 
+        $this->rechargerLimiteDuMotDePasseOublie();
         $inconnu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'inconnu@dramatoons.test']));
         $this->assertCount(0, $this->mailsEnvoyes());
 
@@ -127,6 +129,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->assertCount(1, $this->mailsEnvoyes());
 
         $horloge->modify('+19 minutes');
+        $this->rechargerLimiteDuMotDePasseOublie();
         $seconde = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => $email]));
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $this->mailsEnvoyes());
