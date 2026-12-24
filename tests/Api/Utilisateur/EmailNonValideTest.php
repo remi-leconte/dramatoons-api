@@ -18,15 +18,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 #[TestDox('Email non validé : gérer ses webtoons et l’administration le demandent, pas la lecture ni les suivis')]
 final class EmailNonValideTest extends ApiTestCase
 {
-    /**
-     * Comptes sans email validé : l'email d'un compte n'est qu'une adresse validée (fiche 0015). Le dernier cas a la
-     * mention « validée » qu'écrivait la version précédente : les droits ne la lisent pas.
-     */
+    /** Comptes sans email validé : l'email d'un compte n'est qu'une adresse validée (fiche 0015). */
     public static function etatsNonValides(): iterable
     {
         yield 'adresse en attente' => ['en attente'];
         yield 'aucune adresse' => ['aucune'];
-        yield 'aucune adresse, ancienne mention « validée »' => ['ancienne mention'];
     }
 
     private function compte(string $etat, string $role = 'ROLE_USER'): User
@@ -34,8 +30,8 @@ final class EmailNonValideTest extends ApiTestCase
         $compte = UserFactory::new()->avecMotDePasse('secret')->create(['roles' => [$role]]);
         if ('validé' !== $etat) {
             static::getContainer()->get(Connection::class)->executeStatement(
-                'UPDATE user SET pending_email = ?, email = NULL, verified = ? WHERE id = ?',
-                ['en attente' === $etat ? $compte->getEmail() : null, (int) ('ancienne mention' === $etat), $compte->getId()]
+                'UPDATE user SET pending_email = ?, email = NULL WHERE id = ?',
+                ['en attente' === $etat ? $compte->getEmail() : null, $compte->getId()]
             );
         }
 
