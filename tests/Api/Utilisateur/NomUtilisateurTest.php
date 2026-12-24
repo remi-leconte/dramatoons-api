@@ -138,13 +138,14 @@ final class NomUtilisateurTest extends ApiTestCase
         $this->assertNotNull($this->utilisateur('lecteur'));
     }
 
-    #[TestDox('La connexion avec un nom hors règle reçoit la réponse d’identifiants incorrects, sans le message de la règle')]
+    #[TestDox('La connexion du site et de l’extension avec un nom hors règle reçoit la même réponse qu’un nom inconnu conforme')]
     public function testConnexionAvecUnNomHorsRegle(): void
     {
-        $reponse = $this->connexion('mon lecteur', self::MOT_DE_PASSE);
+        $this->assertSame($this->reponseComparable($this->connexion('lecteur-inconnu', self::MOT_DE_PASSE)), $this->reponseComparable($this->connexion('mon lecteur', self::MOT_DE_PASSE)));
 
-        $this->assertSame(401, $reponse->getStatusCode());
-        $this->assertStringNotContainsString('4 à 30 caractères', $reponse->getContent(false));
+        $site = fn (string $login) => $this->reponseComparable(static::createClient()->request('POST', '/session/login', ['json' => ['login' => $login, 'password' => self::MOT_DE_PASSE]]));
+        $this->assertSame($site('lecteur-inconnu'), $site('mon lecteur'));
+        $this->assertSame(401, $site('mon lecteur')[0]);
     }
 
     #[TestDox('Limite acceptée : l’administration refuse d’enregistrer une modification du compte « Utilisateur supprimé », dont le nom ne suit pas la règle')]
