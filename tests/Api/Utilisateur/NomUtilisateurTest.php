@@ -89,6 +89,18 @@ final class NomUtilisateurTest extends ApiTestCase
         $this->assertSame([], $this->mailsEnvoyes());
     }
 
+    #[TestDox('L’inscription sous « Utilisateur supprimé », compte existant, est refusée avec ses deux messages sur le nom : déjà utilisé, puis la règle')]
+    public function testInscriptionSousLeCompteUtilisateurSupprime(): void
+    {
+        UserFactory::new()->compteUtilisateurSupprime()->create();
+
+        $reponse = $this->inscription(User::DELETED_USER_LOGIN);
+
+        $this->assertSame(422, $reponse->getStatusCode());
+        $messages = array_column(array_filter($reponse->toArray(false)['violations'], fn (array $violation) => 'login' === $violation['propertyPath']), 'message');
+        $this->assertSame(['Ce nom d\'utilisateur est déjà utilisé.', self::REFUS], $messages);
+    }
+
     #[DataProvider('nomsRefuses')]
     #[TestDox('Un lecteur qui change son nom pour un nom hors règle ($_dataName) est refusé : rien n’est enregistré, aucune alerte ne part')]
     public function testProfilRefuse(string $login): void
