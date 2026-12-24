@@ -17,6 +17,7 @@ final class MotDePasseOublieTest extends ApiTestCase
 
     private function demanderLien(string $email): string
     {
+        $this->rechargerLimiteDuMotDePasseOublie();
         $this->post(null, '/users/forgot-password', ['email' => $email]);
         $this->assertResponseIsSuccessful();
 
@@ -43,6 +44,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $connu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => UserFactory::createOne()->getEmail()]));
         $this->assertCount(1, $this->mailsEnvoyes());
 
+        $this->rechargerLimiteDuMotDePasseOublie();
         $inconnu = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => 'inconnu@dramatoons.test']));
         $this->assertCount(0, $this->mailsEnvoyes());
 
@@ -88,7 +90,7 @@ final class MotDePasseOublieTest extends ApiTestCase
     {
         // Lien de vérification puis lien de mot de passe oublié
         $premier = UserFactory::createOne(['pendingEmail' => 'attente-1@dramatoons.test']);
-        $this->post(null, '/users/resend-verification', ['email' => 'attente-1@dramatoons.test']);
+        $this->renvoyerLien($premier);
         $verification = $this->lienDeVerification('attente-1@dramatoons.test');
         $reinitialisation = $this->demanderLien($premier->getEmail());
 
@@ -103,7 +105,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         // Lien de mot de passe oublié puis lien de vérification
         $second = UserFactory::createOne(['pendingEmail' => 'attente-2@dramatoons.test']);
         $reinitialisation = $this->demanderLien($second->getEmail());
-        $this->post(null, '/users/resend-verification', ['email' => 'attente-2@dramatoons.test']);
+        $this->renvoyerLien($second);
         $this->lienDeVerification('attente-2@dramatoons.test');
 
         $this->post(null, '/users/reset-password', ['token' => $reinitialisation, 'password' => 'nouveau mot de passe']);
@@ -127,6 +129,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         $this->assertCount(1, $this->mailsEnvoyes());
 
         $horloge->modify('+19 minutes');
+        $this->rechargerLimiteDuMotDePasseOublie();
         $seconde = $this->reponseComparable($this->post(null, '/users/forgot-password', ['email' => $email]));
         $this->assertResponseIsSuccessful();
         $this->assertCount(0, $this->mailsEnvoyes());

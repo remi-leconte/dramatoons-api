@@ -9,6 +9,7 @@ use Symfony\Bridge\Twig\Mime\TemplatedEmail;
 use SymfonyCasts\Bundle\ResetPassword\Model\ResetPasswordToken;
 use SymfonyCasts\Bundle\VerifyEmail\VerifyEmailHelperInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Psr\Clock\ClockInterface;
 
 final class UserMailer
@@ -16,20 +17,31 @@ final class UserMailer
     // Écrit dans chaque mail, pas en en-tête par défaut de mailer.yaml, qui ne s'ajoute qu'à l'envoi : un mail en file
     // garde ainsi son expéditeur, même envoyé par le worker d'une version précédente
     private const EXPEDITEUR = 'Dramatoons <contact@dramatoons.ovh>';
+    // Transport que le worker lit avant les autres mails : un lien expire en 1 h
+    private const FILE_DES_LIENS = 'async_liens';
 
     public function __construct(
         private MailerInterface $mailer,
         private VerifyEmailHelperInterface $verifyEmailHelper,
         private ClockInterface $clock,
+        private RateLimiterFactoryInterface $lienValidationLimiter,
+        private RateLimiterFactoryInterface $liensValidationSiteLimiter,
+        #[Autowire('%kernel.secret%')] #[\SensitiveParameter]
+        private string $secret,
         #[Autowire(env: 'FRONTEND_URL')]
         private string $frontendUrl
     ) {}
 
+    /**
+     * Limité par adresse, tous comptes confondus, puis pour tout le site : au-delà d'une limite, rien ne part.
+     *
+     * @throws LienValidationRefuseException
+     */
     public function sendVerificationEmail(User $user): void
     {
+        $this->limiterLienValidation($user);
+
         // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
-        // Limite : verify-email-bundle 1.18 appelle UriSigner::sign() sans expiration, déprécié en Symfony 8.2 ; cela cassera
-        // en Symfony 9 si le bundle n'est pas corrigé d'ici là
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
@@ -41,8 +53,28 @@ final class UserMailer
                 'login' => $user->getLogin(),
                 'lien' => sprintf('%s/verify?%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
             ]);
+        $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 
         $this->mailer->send($email);
+    }
+
+    /**
+     * Consomme les limites du lien de l'adresse à valider, sans rien envoyer : une adresse déjà l'email d'un autre compte
+     * passe par les mêmes limites qu'une adresse libre, sans quoi un refus révélerait laquelle a un compte.
+     *
+     * @throws LienValidationRefuseException
+     */
+    public function limiterLienValidation(User $user): void
+    {
+        // Empreinte avec le secret, comme les limiteurs de connexion : une adresse devinée ne se retrouve pas dans Redis
+        $parAdresse = $this->lienValidationLimiter->create(hash_hmac('sha256', mb_strtolower($this->adresseAValider($user)), $this->secret))->consume();
+        if (!$parAdresse->isAccepted()) {
+            throw LienValidationRefuseException::parAdresse($parAdresse);
+        }
+        $surLeSite = $this->liensValidationSiteLimiter->create()->consume();
+        if (!$surLeSite->isAccepted()) {
+            throw LienValidationRefuseException::surLeSite($surLeSite);
+        }
     }
 
     public function sendForgotPasswordEmail(User $user, ResetPasswordToken $jeton): void
@@ -56,6 +88,7 @@ final class UserMailer
                 'login' => $user->getLogin(),
                 'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
+        $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 
         $this->mailer->send($email);
     }

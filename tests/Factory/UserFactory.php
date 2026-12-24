@@ -25,15 +25,14 @@ final class UserFactory extends PersistentObjectFactory
             'roles' => ['ROLE_USER'],
             'password' => 'inutilise',
             'publish' => true,
-            'verified' => true,
         ];
     }
 
-    protected function initialize(): static
+    public function emailAValider(): self
     {
         // Comme la migration de reprise : un compte non validé n'a pas d'email, son adresse attend sa validation (fiche 0015)
-        return $this->afterInstantiate(function (User $user, array $attributes): void {
-            if (false === ($attributes['verified'] ?? true) && null !== $user->getEmail()) {
+        return $this->afterInstantiate(function (User $user): void {
+            if (null !== $user->getEmail()) {
                 $user->setPendingEmail($user->getPendingEmail() ?? $user->getEmail());
                 $user->setEmail(null);
             }

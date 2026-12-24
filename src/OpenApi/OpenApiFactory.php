@@ -15,6 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 #[AsDecorator(decorates: 'api_platform.openapi.factory', priority: -10)]
 final class OpenApiFactory implements OpenApiFactoryInterface
 {
+    private const CONNEXION_REFUSEE = 'Identifiants invalides : {code, message} ; compte désactivé : {code, message, type}, type `compte-desactive`';
     private const TROP_DE_TENTATIVES = 'Trop de tentatives de connexion (login_throttling) : {code, message}, en-tête Retry-After';
 
     public function __construct(
@@ -39,6 +40,7 @@ final class OpenApiFactory implements OpenApiFactoryInterface
 
             if ($loginPost !== null) {
                 $newLoginPost = $loginPost->withTags(['Security']) // Modification du tag
+                    ->withResponse('401', new Response(self::CONNEXION_REFUSEE))
                     ->withResponse('429', new Response(self::TROP_DE_TENTATIVES));
                 $paths->addPath($loginPath, $loginPathItem->withPost($newLoginPost));
             }
@@ -98,7 +100,7 @@ final class OpenApiFactory implements OpenApiFactoryInterface
                 ),
                 responses: [
                     '200' => new Response('Connecté : user {id, login, roles, verified}, sans jeton'),
-                    '401' => new Response('Identifiants invalides ou compte désactivé : {code, message}'),
+                    '401' => new Response(self::CONNEXION_REFUSEE),
                     '429' => new Response(self::TROP_DE_TENTATIVES),
                 ],
                 security: [],

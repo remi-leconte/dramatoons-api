@@ -134,7 +134,7 @@ final class AdministrationTest extends ApiTestCase
     #[TestDox('Un administrateur ne peut pas modifier la vérification de l’email, la dernière connexion ni les dates d’un compte')]
     public function testChampsNonModifiablesParUnAdministrateur(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false, 'lastLogin' => null]);
+        $utilisateur = UserFactory::new()->emailAValider()->create(['lastLogin' => null]);
 
         $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), [
             'verified' => true,
@@ -159,7 +159,7 @@ final class AdministrationTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Un administrateur envoie à un utilisateur l’email de mot de passe oublié ou un nouveau lien de vérification')]
+    #[TestDox('Un administrateur envoie à un utilisateur l’email de mot de passe oublié, mais pas de lien de vérification : redemander le lien ne vise que l’adresse en attente de son propre compte')]
     public function testEnvoiDEmailsParUnAdministrateur(): void
     {
         $utilisateur = UserFactory::createOne(['pendingEmail' => 'attente@dramatoons.test']);
@@ -170,7 +170,7 @@ final class AdministrationTest extends ApiTestCase
         $this->jetonDuMail('/reset-password', $utilisateur->getEmail());
 
         $this->post($administrateur, '/users/resend-verification', ['email' => 'attente@dramatoons.test']);
-        $this->assertResponseIsSuccessful();
-        $this->lienDeVerification('attente@dramatoons.test');
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertCount(0, $this->mailsEnvoyes());
     }
 }

@@ -86,7 +86,8 @@ final class PresentationDesMailsTest extends ApiTestCase
         $this->declencher($mail);
 
         $expediteurs = [];
-        foreach (static::getContainer()->get('messenger.transport.async')->get() as $enveloppe) {
+        $enFile = [...static::getContainer()->get('messenger.transport.async_liens')->get(), ...static::getContainer()->get('messenger.transport.async')->get()];
+        foreach ($enFile as $enveloppe) {
             $message = $enveloppe->getMessage();
             $this->assertInstanceOf(SendEmailMessage::class, $message);
             $email = $message->getMessage();

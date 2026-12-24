@@ -26,6 +26,55 @@ framework:
             limit: 1
             rate: { interval: '20 minutes' }
             cache_pool: cache.limiteur_tentative_adresse
+        # Emails de tentative de tout le site, après la limite par titulaire
+        tentatives_adresse_site:
+            policy: token_bucket
+            limit: 3
+            rate: { interval: '20 minutes' }
+            cache_pool: cache.limiteur_tentative_adresse
+        # Liens de mot de passe oublié de tout le site, adresses sans compte comprises. Avec liens_validation_site, au
+        # plus 9 liens par heure et 6 d'un coup : sous le plafond par défaut de envoi_mails, même sans sa réserve, le
+        # dernier d'une rafale part au plus une quarantaine de minutes après (6 intervalles, plus le mail d'async dont
+        # le worker attend peut-être déjà le jeton), avant l'expiration de son lien
+        mot_de_passe_oublie_site:
+            policy: token_bucket
+            limit: 1
+            rate: { interval: '15 minutes' }
+            cache_pool: cache.limiteur_mot_de_passe_oublie
+        # Changements de mot de passe, de login ou d'email qu'un compte fait sur lui-même : limite le changement, pas
+        # son alerte, qui part toujours
+        modifications_compte:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+            cache_pool: cache.limiteur_modifications_compte
+        # Liens de vérification par adresse, tous comptes confondus : inscription, profil, administration et renvoi
+        lien_validation:
+            policy: token_bucket
+            limit: 3
+            rate: { interval: '20 minutes' }
+            cache_pool: cache.limiteur_lien_validation
+        # Liens de vérification de tout le site, après la limite par adresse : les adresses internet d'un attaquant ne
+        # remplissent pas la file des mails par des liens de vérification
+        liens_validation_site:
+            policy: token_bucket
+            limit: 5
+            rate: { interval: '12 minutes' }
+            cache_pool: cache.limiteur_lien_validation
+        # Par IP (en IPv6, le réseau /64), seulement les comptes créés
+        inscription:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+            cache_pool: cache.limiteur_inscription
+        # Plafond du worker (transports async et async_liens de messenger.yaml, un seul compteur) : sur toute période de
+        # 24 h, au plus la réserve plus un mail par intervalle, quelle que soit l'heure à laquelle le service d'envoi
+        # recommence son quota du jour
+        envoi_mails:
+            policy: token_bucket
+            limit: 5
+            rate: { interval: '%env(INTERVALLE_MAILS)%' }
+            cache_pool: cache.limiteur_envoi_mails
 
     cache:
         pools:
@@ -35,6 +84,16 @@ framework:
             cache.limiteur_connexion:
                 adapter: cache.adapter.redis
             cache.limiteur_tentative_adresse:
+                adapter: cache.adapter.redis
+            cache.limiteur_lien_validation:
+                adapter: cache.adapter.redis
+            cache.limiteur_inscription:
+                adapter: cache.adapter.redis
+            cache.limiteur_envoi_mails:
+                adapter: cache.adapter.redis
+            cache.limiteur_mot_de_passe_oublie:
+                adapter: cache.adapter.redis
+            cache.limiteur_modifications_compte:
                 adapter: cache.adapter.redis
 
 services:

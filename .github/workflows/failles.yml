@@ -1,0 +1,58 @@
+name: Failles
+
+# Hors des PR : une faille publiée un jour quelconque ne doit bloquer aucun ticket
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  push:
+    branches:
+      - main
+      - 'release/*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Failles des dépendances
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      # Les alertes Dependabot ne voient que les failles revues par GitHub ; composer audit lit aussi celles publiées
+      # par les auteurs des paquets. L'annotation donne le décompte, lu par la ligne des failles des tickets. Le job
+      # réussit toujours : son check s'attache au dernier commit de main ou de la release, et rouge, il bloquerait
+      # les PR qui en partent
+      - name: composer audit
+        shell: bash
+        run: |
+          code=0
+          composer audit --locked --abandoned=report --format=json >audit.json || code=$?
+          if ! jq -e '.advisories' audit.json >/dev/null 2>&1; then
+            echo "::warning title=Failles::Vérification impossible (code $code)"
+            exit 0
+          fi
+          total=$(jq '[.advisories[][]] | length' audit.json)
+          if ((total == 0)); then
+            if ((code != 0)); then
+              echo "::warning title=Failles::Vérification impossible (code $code)"
+              exit 0
+            fi
+            echo "::notice title=Failles::0"
+            echo "Aucune faille connue." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "| Paquet | Gravité | Faille | Lien |"
+            echo "| --- | --- | --- | --- |"
+            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | \(.title // "sans titre" | gsub("\\s+"; " ") | gsub("\\|"; "\\|")) | \(.link // "") |"' audit.json
+          } >>"$GITHUB_STEP_SUMMARY"
+          decompte=$(jq -r '[.advisories[][] | .severity // "inconnue"] | group_by(.) | map("\(length) \(.[0])") | join(", ")' audit.json)
+          echo "::warning title=Failles::$total ($decompte)"

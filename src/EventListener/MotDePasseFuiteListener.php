@@ -2,6 +2,7 @@
 
 namespace App\EventListener;
 
+use App\Entity\User;
 use App\Security\HacheurMotDePasse;
 use App\Security\LimiteurConnexion;
 use App\Security\MotDePasseFuiteException;
@@ -49,6 +50,12 @@ final class MotDePasseFuiteListener
         $badge = $event->getPassport()->getBadge(MotDePasseTapeBadge::class);
         $motDePasse = $badge instanceof MotDePasseTapeBadge ? $badge->lireEtEffacer() : null;
         if (null === $motDePasse) {
+            return;
+        }
+
+        // Le compte désactivé n'est refusé qu'après cet écouteur (UserChecker::checkPostAuth()) : refus habituel
+        $utilisateur = $event->getPassport()->getUser();
+        if ($utilisateur instanceof User && !$utilisateur->isPublish()) {
             return;
         }
 

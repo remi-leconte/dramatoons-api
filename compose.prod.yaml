@@ -13,8 +13,11 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:?}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}
       MAILER_DSN: ${MAILER_DSN:?}
+      # Plafond du worker (rate_limiter.yaml) : 6 minutes donnent au plus 245 mails par 24 h
+      INTERVALLE_MAILS: ${INTERVALLE_MAILS:-6 minutes}
       JWT_PASSPHRASE: ${JWT_PASSPHRASE:?}
-      # Verrou des limiteurs (tentatives de connexion) : un fichier suffit, un seul conteneur php reçoit les connexions
+      # Verrou des limiteurs : un fichier suffit tant qu'un seul conteneur consomme chacun d'eux (php pour les connexions,
+      # les inscriptions et les limites des emails ; worker, le seul à traiter async_liens et async, pour envoi_mails)
       LOCK_DSN: flock
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
@@ -28,6 +31,11 @@ services:
     image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
     environment: *php-environment
     # root pour l'entrypoint, qui lance ensuite la console en www-data
+    user: "0:0"
+
+  scheduler:
+    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    environment: *php-environment
     user: "0:0"
 
   nginx:

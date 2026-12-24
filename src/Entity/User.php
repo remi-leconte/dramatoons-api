@@ -5,7 +5,6 @@ namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
 use App\Dto\MotDePasseFuiteInput;
-use App\Dto\ResendVerificationInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
 use App\State\AnnulationAdresseProcessor;
@@ -49,7 +48,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[MotDePasseActuelExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.", groups: [GroupesValidationCompte::ADRESSE_UNIQUE])]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
-// Le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
+// Pour la version précédente, dont le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
 #[ORM\Index(columns: ['pending_email'])]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ApiResource(
@@ -76,14 +75,20 @@ use Symfony\Component\Security\Core\User\UserInterface;
             denormalizationContext: ['groups' => ['user:write']],
             normalizationContext: ['groups' => ['user:read']],
             validationContext: ['groups' => ['Default', 'user:create']],
-            processor: UserProcessor::class
+            processor: UserProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                description: 'Inscription. Au plus 5 comptes créés par heure depuis une même IP (en IPv6, un même réseau /64) : au-delà, 429 avec `Retry-After`, aucun compte créé ; une inscription refusée par la validation (422) ne compte pas. Une adresse reçoit au plus 3 liens de vérification, puis un toutes les 20 minutes, tous comptes confondus, et le site en envoie au plus 5, puis un toutes les 12 minutes : au-delà, même réponse, sans email.'
+            )
         ),
         new Patch(
             denormalizationContext: ['groups' => []],
             normalizationContext: ['groups' => ['user:read']],
             security: "is_granted('ADMIN_EMAIL_VALIDE') or object == user",
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
-            processor: UserProcessor::class
+            processor: UserProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
+            )
         ),
         new Delete(
             // Son propre compte se supprime avec le mot de passe actuel, par /users/{id}/suppression
@@ -129,7 +134,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ForgotPasswordProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Demande de réinitialisation de mot de passe.',
-                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Réponse : 204, sans contenu.'
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
             )
         ),
         new Post(
@@ -156,13 +161,14 @@ use Symfony\Component\Security\Core\User\UserInterface;
         ),
         new Post(
             uriTemplate: '/users/resend-verification',
-            input: ResendVerificationInput::class,
+            input: false,
             output: false,
-            denormalizationContext: ['groups' => ['user:resend']],
+            status: 204,
+            security: "is_granted('ROLE_USER')",
             processor: ResendVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                summary: 'Renvoie l\'e-mail de validation d\'adresse e-mail.',
-                description: 'Envoie un nouveau lien de vérification à chaque compte qui attend cette adresse, si aucun compte ne l\'a déjà. La réponse est la même dans tous les cas (204, sans contenu : adresse inconnue, déjà vérifiée ou non), pour ne pas révéler qu\'une adresse a un compte.'
+                summary: 'Renvoie le lien de vérification de l\'adresse en attente de son propre compte.',
+                description: 'Connecté, sans corps (un corps reçu est ignoré). Réponse : 204, sans contenu, même sans adresse en attente ou quand elle est déjà l\'email d\'un autre compte (aucun lien ne part alors, mais les limites ci-dessous comptent cette demande comme pour une autre adresse). Au plus 3 liens par adresse, puis un toutes les 20 minutes, tous comptes confondus : au-delà, 429 de `type` `lien-deja-envoye`, avec `Retry-After`, sans email. Au plus 5 liens pour tout le site, puis un toutes les 12 minutes : au-delà, 429 de `type` `trop-de-liens`, avec `Retry-After`, sans email.'
             )
         ),
         new Post(
@@ -174,7 +180,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
+                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (_expiration, expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
             )
         )
     ]
@@ -223,6 +229,8 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[ORM\Column(length: 255, unique: true)]
     #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
     #[Assert\NotBlank(message: "Le login est obligatoire.")]
+    // \z et non $, qui laisserait passer un saut de ligne final
+    #[Assert\Regex(pattern: '/^[A-Za-z0-9_-]{4,30}\z/', message: "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).")]
     private ?string $login = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
@@ -240,10 +248,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => true])]
     #[Groups(['user:read:owner', 'user:patch:admin'])]
     private ?bool $publish = true;
-
-    // Encore écrit pour la version précédente, qui en tire les droits ; celle-ci les tire de l'email, toujours validé
-    #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => false])]
-    private ?bool $verified = null;
 
     #[ORM\Column(name: 'lastLogin', type: 'datetime_immutable', nullable: true)]
     #[Groups(['user:read:owner'])]
@@ -489,13 +493,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     public function isVerified(): bool
     {
         return null !== $this->email;
-    }
-
-    public function setVerified(bool $verified): static
-    {
-        $this->verified = $verified;
-
-        return $this;
     }
 
     public function getLastLogin(): ?\DateTimeInterface

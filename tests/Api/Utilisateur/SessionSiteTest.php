@@ -135,17 +135,18 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertNotNull(static::getContainer()->get(UserRepository::class)->find($utilisateur->getId())?->getLastLogin());
     }
 
-    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé, avec les messages de /login')]
+    #[TestDox('Connexion refusée : mauvais mot de passe, email au lieu du login, compte désactivé (message et type seulement avec le bon mot de passe), avec les messages de /login')]
     public function testConnexionRefusee(): void
     {
         $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $desactive = UserFactory::new()->avecMotDePasse('secret')->create(['publish' => false]);
 
-        foreach ([[$utilisateur->getLogin(), 'faux'], [$utilisateur->getEmail(), 'secret']] as [$login, $motDePasse]) {
+        foreach ([[$utilisateur->getLogin(), 'faux'], [$utilisateur->getEmail(), 'secret'], [$desactive->getLogin(), 'faux']] as [$login, $motDePasse]) {
             $navigateur = $this->navigateur();
             $reponse = $this->connexionSite($navigateur, $login, $motDePasse);
             $this->assertSame(401, $reponse->getStatusCode());
             $this->assertSame('Invalid credentials.', $reponse->toArray(false)['message']);
+            $this->assertArrayNotHasKey('type', $reponse->toArray(false));
             $this->assertNull($this->seSouvenir($navigateur));
             $this->assertDeconnecte($navigateur);
         }
@@ -153,7 +154,7 @@ final class SessionSiteTest extends ApiTestCase
         $navigateur = $this->navigateur();
         $reponse = $this->connexionSite($navigateur, $desactive->getLogin(), 'secret');
         $this->assertSame(401, $reponse->getStatusCode());
-        $this->assertSame('Votre compte a été désactivé.', $reponse->toArray(false)['message']);
+        $this->assertSame(['type' => 'compte-desactive', 'code' => 401, 'message' => 'Votre compte a été désactivé.'], $reponse->toArray(false));
         $this->assertDeconnecte($navigateur);
     }
 
@@ -372,6 +373,22 @@ final class SessionSiteTest extends ApiTestCase
         $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
 
         $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['publish' => false])->getStatusCode());
+
+        $this->assertDeconnecte($navigateur);
+        $this->assertDeconnecte($rouvert);
+    }
+
+    #[TestDox('Un compte désactivé sans coupure de ses sessions est quand même refusé à sa requête suivante sur le site, même rouvert')]
+    public function testCompteDesactiveRefuseAChaqueRequete(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $rouvert = $this->sansSession($this->navigateurConnecte($utilisateur));
+
+        // Directement en base, sans passer par l'API qui couperait aussi les sessions : seul UserChecker refuse
+        $enBase = static::getContainer()->get(UserRepository::class)->find($utilisateur->getId());
+        $enBase->setPublish(false);
+        static::getContainer()->get('doctrine')->getManager()->flush();
 
         $this->assertDeconnecte($navigateur);
         $this->assertDeconnecte($rouvert);

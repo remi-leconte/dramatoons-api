@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\TestDox;
 
 #[TestDox('Vérification de l’email : lien valable 1 h (POST /users/verify et /users/resend-verification)')]
@@ -20,15 +21,14 @@ final class VerificationEmailTest extends ApiTestCase
      * Paramètres d'un lien correctement signé pour ce compte, d'échéance choisie : les liens du mail ont tous la même
      * échéance dans la même seconde, que le bundle lit avec time(), qu'une horloge simulée ne change pas.
      *
-     * La signature porte une expiration de Symfony (2 h), parce que Symfony 8.2 déprécie une signature sans expiration ;
-     * 2 h dépasse toute échéance testée, donc seule celle du bundle (`expires`) décide. Ces liens ont ainsi un paramètre
-     * `_expiration` de plus que ceux du mail, signé avec les autres : il ne change pas ce que vérifient les tests.
+     * Comme le bundle, la signature porte l'échéance en expiration de Symfony (`_expiration` égal à `expires`). Sans
+     * expiration de signature, le lien est fait comme avant verify-email-bundle 1.19, sans `_expiration`.
      */
-    private function lienSigne(User $utilisateur, int $echeance): string
+    private function lienSigne(User $utilisateur, int $echeance, bool $avecExpirationDeSignature = true): string
     {
         $jeton = static::getContainer()->get('symfonycasts.verify_email.token_generator')->createToken((string) $utilisateur->getId(), (string) ($utilisateur->getPendingEmail() ?? $utilisateur->getEmail()));
         $lien = static::getContainer()->get('symfonycasts.verify_email.uri_signer')
-            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), new \DateInterval('PT2H'));
+            ->sign('http://localhost/users/verify?'.http_build_query(['expires' => $echeance, 'id' => $utilisateur->getId(), 'token' => $jeton]), $avecExpirationDeSignature ? $echeance : null);
 
         return (string) parse_url($lien, \PHP_URL_QUERY);
     }
@@ -52,7 +52,8 @@ final class VerificationEmailTest extends ApiTestCase
         $lien = $this->lienDeVerification('nouveau@dramatoons.test');
         parse_str($lien, $parametres);
         ksort($parametres);
-        $this->assertSame(['expires', 'id', 'signature', 'token'], array_keys($parametres));
+        $this->assertSame(['_expiration', 'expires', 'id', 'signature', 'token'], array_keys($parametres));
+        $this->assertSame($parametres['expires'], $parametres['_expiration']);
         $this->assertSame((string) static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->getId(), $parametres['id']);
         $this->assertEqualsWithDelta((new \DateTimeImmutable('+1 hour'))->getTimestamp(), $this->expiration($lien), 60);
         $mail = $this->mailEnvoye();
@@ -76,10 +77,30 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertTrue(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->isVerified());
     }
 
+    #[TestDox('Un lien envoyé avant la mise à jour du bundle, sans _expiration, reste accepté jusqu’à son échéance, puis est refusé : 400')]
+    #[IgnoreDeprecations]
+    public function testLienSansExpirationDeSignature(): void
+    {
+        // Comme l'ancien bundle, qui signait sans expiration
+        $this->expectUserDeprecationMessageMatches('/Not passing an expiration/');
+        $valable = UserFactory::new()->emailAValider()->create();
+        $expire = UserFactory::new()->emailAValider()->create();
+
+        $this->verifier($this->lienSigne($expire, time() - 60, false));
+        $this->assertResponseStatusCodeSame(400);
+        $this->assertFalse($this->utilisateur($expire->getId())->isVerified());
+
+        $lien = $this->lienSigne($valable, time() + 1800, false);
+        $this->assertStringNotContainsString('_expiration', $lien);
+        $this->verifier($lien);
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertTrue($this->utilisateur($valable->getId())->isVerified());
+    }
+
     #[TestDox('Un lien expiré est refusé : 400, l’email reste non vérifié')]
     public function testLienExpire(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
 
         $this->verifier($this->lienSigne($utilisateur, time() - 60));
 
@@ -90,9 +111,9 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un lien inconnu, incomplet ou modifié (autre compte, échéance repoussée) est refusé : 404, l’email reste non vérifié')]
     public function testLienInvalide(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
-        $autre = UserFactory::createOne(['verified' => false]);
-        $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $autre = UserFactory::new()->emailAValider()->create();
+        $this->renvoyerLien($utilisateur);
         parse_str($this->lienDeVerification((string) $utilisateur->getPendingEmail()), $parametres);
 
         $liens = [
@@ -112,7 +133,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Après un changement d’email, l’ancienne adresse reste celle du compte, validée, et un lien valable 1 h est envoyé à la nouvelle, en attente')]
     public function testChangementDEmail(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
         $ancienne = $utilisateur->getEmail();
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
@@ -129,8 +150,8 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Une nouvelle adresse remplace l’adresse en attente : le lien de celle-ci est refusé, 404 ; celui de la nouvelle en fait l’email du compte')]
     public function testLienDeLAncienneAdresse(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => false]);
-        $this->post(null, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->emailAValider()->create();
+        $this->renvoyerLien($utilisateur);
         $ancien = $this->lienDeVerification((string) $utilisateur->getPendingEmail());
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test', 'currentPassword' => 'secret']);
@@ -148,7 +169,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Une adresse donnée par un administrateur suit le même chemin : en attente, lien envoyé à la nouvelle, le compte reste validé')]
     public function testChangementDEmailParUnAdministrateur(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => true]);
+        $utilisateur = UserFactory::createOne();
         $ancienne = $utilisateur->getEmail();
 
         $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$utilisateur->getId(), ['email' => 'nouvelle@dramatoons.test']);
@@ -164,7 +185,7 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('Un changement de login seul n’envoie pas de lien, seulement l’alerte de changement de login, et garde l’email vérifié')]
     public function testChangementDeLoginSeul(): void
     {
-        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['verified' => true]);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create();
 
         $this->patch($utilisateur, '/users/'.$utilisateur->getId(), ['login' => 'autre-login', 'currentPassword' => 'secret']);
 
@@ -176,11 +197,11 @@ final class VerificationEmailTest extends ApiTestCase
     #[TestDox('L’utilisateur redemande un lien : un nouveau lien est envoyé, et le précédent reste valable jusqu’à son échéance')]
     public function testNouveauLien(): void
     {
-        $utilisateur = UserFactory::createOne(['verified' => false]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
         // Lien envoyé une demi-heure plus tôt
         $premier = $this->lienSigne($utilisateur, time() + 1800);
 
-        $this->post($utilisateur, '/users/resend-verification', ['email' => $utilisateur->getPendingEmail()]);
+        $this->renvoyerLien($utilisateur);
         $this->assertResponseIsSuccessful();
         $second = $this->lienDeVerification((string) $utilisateur->getPendingEmail());
 
@@ -190,49 +211,50 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Redemander un lien répond pareil pour une adresse inconnue, en attente ou déjà validée ; seule l’adresse en attente reçoit un lien')]
-    public function testNouveauLienEmailDejaVerifie(): void
+    #[TestDox('Redemander un lien sans adresse en attente (email validé, ou aucune adresse) répond 204 et n’envoie rien')]
+    public function testNouveauLienSansAdresseEnAttente(): void
     {
-        $nonVerifie = UserFactory::createOne(['verified' => false]);
-        $verifie = UserFactory::createOne(['verified' => true]);
+        foreach ([UserFactory::createOne(), UserFactory::createOne(['email' => null])] as $utilisateur) {
+            $this->renvoyerLien($utilisateur);
 
-        $reponses = [];
-        foreach (['inconnu@dramatoons.test' => 0, $nonVerifie->getPendingEmail() => 1, $verifie->getEmail() => 0] as $email => $emailsEnvoyes) {
-            $reponses[] = $this->reponseComparable($this->post(null, '/users/resend-verification', ['email' => $email]));
-            $this->assertCount($emailsEnvoyes, $this->mailsEnvoyes());
+            $this->assertResponseStatusCodeSame(204);
+            $this->assertCount(0, $this->mailsEnvoyes());
         }
-
-        $this->assertSame($reponses[0], $reponses[1]);
-        $this->assertSame($reponses[0], $reponses[2]);
     }
 
-    #[TestDox('Redemander un lien pour un email inconnu ne le signale pas et n’envoie rien')]
-    public function testNouveauLienEmailInconnu(): void
+    #[TestDox('Un visiteur non connecté ne peut pas faire renvoyer un lien : 401, et rien ne part, même vers une adresse en attente')]
+    public function testRenvoiSansConnexion(): void
     {
-        $this->post(null, '/users/resend-verification', ['email' => 'inconnu@dramatoons.test']);
+        $adresse = UserFactory::new()->emailAValider()->create()->getPendingEmail();
 
-        $this->assertResponseIsSuccessful();
+        $this->post(null, '/users/resend-verification', ['email' => $adresse]);
+
+        $this->assertResponseStatusCodeSame(401);
         $this->assertCount(0, $this->mailsEnvoyes());
     }
 
-    #[TestDox('La demande d’un nouveau lien répond 204, sans contenu')]
+    #[TestDox('La demande d’un nouveau lien, sans corps comme celle du site, répond 204, sans contenu, et le lien part')]
     public function testRenvoiSansContenu(): void
     {
-        $reponse = $this->post(null, '/users/resend-verification', ['email' => UserFactory::createOne(['verified' => false])->getPendingEmail()]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+
+        $reponse = $this->client($utilisateur)->request('POST', '/users/resend-verification');
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertSame('', $reponse->getContent());
+        $this->lienDeVerification((string) $utilisateur->getPendingEmail());
     }
 
-    #[TestDox('Une demande de nouveau lien sans email valide est refusée : 422 sur email, et aucun email envoyé')]
-    public function testRenvoiEmailInvalide(): void
+    #[TestDox('Une adresse envoyée avec la demande est ignorée : le lien ne part qu’à l’adresse en attente du compte connecté')]
+    public function testRenvoiAdresseEnvoyeeIgnoree(): void
     {
-        foreach (['', 'pas-un-email'] as $email) {
-            $reponse = $this->post(null, '/users/resend-verification', ['email' => $email]);
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $autre = UserFactory::new()->emailAValider()->create();
 
-            $this->assertResponseStatusCodeSame(422);
-            $this->assertSame(['email'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
-            $this->assertCount(0, $this->mailsEnvoyes());
-        }
+        $this->post($utilisateur, '/users/resend-verification', ['email' => $autre->getPendingEmail()]);
+
+        $this->assertResponseStatusCodeSame(204);
+        $mail = $this->mailEnvoye();
+        $this->assertEmailAddressContains($mail, 'To', (string) $utilisateur->getPendingEmail());
     }
 }

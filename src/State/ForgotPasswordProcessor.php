@@ -7,6 +7,8 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Dto\ForgotPasswordInput;
 use App\Repository\UserRepository;
 use App\Service\UserMailer;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use SymfonyCasts\Bundle\ResetPassword\Exception\TooManyPasswordRequestsException;
 use SymfonyCasts\Bundle\ResetPassword\ResetPasswordHelperInterface;
 
@@ -18,11 +20,18 @@ final class ForgotPasswordProcessor implements ProcessorInterface
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly UserMailer $userMailer,
-        private readonly ResetPasswordHelperInterface $resetPasswordHelper
+        private readonly ResetPasswordHelperInterface $resetPasswordHelper,
+        private readonly RateLimiterFactoryInterface $motDePasseOublieSiteLimiter
     ) {}
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): mixed
     {
+        // Avant de chercher le compte : un refus ne doit pas dépendre de l'existence de l'adresse
+        $limite = $this->motDePasseOublieSiteLimiter->create()->consume();
+        if (!$limite->isAccepted()) {
+            throw new TooManyRequestsHttpException(max(1, $limite->getRetryAfter()->getTimestamp() - time()), 'Trop de demandes en ce moment. Réessayez plus tard.');
+        }
+
         $user = $this->userRepository->findOneBy(['email' => $data->email]);
 
         if (!$user) {
