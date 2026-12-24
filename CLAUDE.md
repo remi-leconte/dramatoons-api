@@ -27,10 +27,9 @@ docker compose exec php composer test                             # tests PHPUni
 ```
 
 - `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée. En prod et en recette, l'entrypoint génère les clés JWT et applique les migrations au démarrage de `php-fpm`, et lance la console (`php …`) en `www-data` ; en dev, les migrations se lancent à la main.
-- Données de test (`app:test-data`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié, avec une adresse en attente ; mot de passe `test-password`, gardé bien qu'il figure dans la base des fuites, pour tester le changement imposé : la connexion d'un compte `test-…` impose d'en choisir un nouveau sur le site, l'extension la refuse jusque-là, et `app:test-data` lui rend `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Utilisées par l'agent `testeur`.
+- Données de test (`app:test-data`, dev uniquement) : comptes `test-…` (admin, modo, créateur, lecteur, inconnu, désactivé, non vérifié, avec une adresse en attente ; mot de passe `test-password`, gardé bien qu'il figure dans la base des fuites, pour tester le changement imposé : la connexion d'un compte `test-…` impose d'en choisir un nouveau sur le site, l'extension la refuse jusque-là, et `app:test-data` lui rend `test-password`) et webtoons `[TEST] …` couvrant chaque cas de publication et de suivi. Elles servent à essayer l'application à la main sur le poste de développement.
 - Migrations et changements de données (pouvoir toujours remettre la version précédente) : `.claude/rules/migrations.md`.
-- Recipes Symfony : `.claude/rules/recipes.md`.
-- `config/reference.php` et `config/schema.json` (options des bundles et leur schéma, lu par les éditeurs grâce à la première ligne des fichiers de `config/packages/`) sont régénérés en dev : les commiter avec la mise à jour qui les change.
+- Recipes Symfony, et `config/reference.php` et `config/schema.json` régénérés en dev : `.claude/rules/recipes.md`.
 
 ## Configuration (dev)
 - `.env`, versionné : valeurs par défaut du dev, sans secret. `.env.local`, non versionné : valeurs propres à la machine, lues par Symfony après `.env`. Dans les conteneurs, les vraies variables d'environnement l'emportent (`REDIS_URL` via `compose.yaml`).
