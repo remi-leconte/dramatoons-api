@@ -294,12 +294,13 @@ final class LimitesEmailsTest extends ApiTestCase
         $this->assertSame(201, $this->inscription(['login' => 'autre-reseau'], '2001:db8:1:3::1')->getStatusCode());
     }
 
-    #[TestDox('Une inscription refusée pour une autre raison (login pris, mot de passe trop court) ne compte pas dans la limite des inscriptions')]
+    #[TestDox('Une inscription refusée pour une autre raison (login pris, login hors règle, mot de passe trop court) ne compte pas dans la limite des inscriptions')]
     public function testInscriptionRefuseeNeComptePas(): void
     {
         UserFactory::createOne(['login' => 'pris']);
         for ($i = 1; $i <= 5; ++$i) {
             $this->assertSame(422, $this->inscription(['login' => 'pris'])->getStatusCode());
+            $this->assertSame(422, $this->inscription(['login' => 'abc'])->getStatusCode());
             $this->assertSame(422, $this->inscription(['login' => 'court-'.$i, 'plainPassword' => 'court'])->getStatusCode());
         }
 

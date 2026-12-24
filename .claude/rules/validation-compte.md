@@ -12,9 +12,11 @@ paths:
   - "tests/Api/Utilisateur/MotDePasseAccentsTest.php"
   - "tests/Api/Utilisateur/MotDePasseOublieTest.php"
   - "tests/Api/Utilisateur/AdresseDejaUtiliseeTest.php"
+  - "tests/Api/Utilisateur/NomUtilisateurTest.php"
 ---
 # Validation d'un compte
 
 - `src/Validator/` : `NouveauMotDePasse`, les règles d'un mot de passe choisi (règle « compte » 9), sur `plainPassword` de `User`, `ResetPasswordInput` et `MotDePasseFuiteInput` : longueur, puis `MotDePasseNonFuite`, la contrainte `NotCompromisedPassword` de Symfony interrogée par le client HTTP `base_des_fuites.client` (délais dans `framework.yaml`), qui accepte sans vérifier quand la base ne répond pas et le note dans le canal `securite`. `MotDePasseActuel` : `UserPassword` de Symfony, dont chaque essai compte dans le limiteur de la connexion (`.claude/rules/sessions.md`) ; `MotDePasseActuelExige`, sur `User`, l'applique à `currentPassword` quand le propriétaire change son mot de passe, son email ou son login.
 - `GroupesValidationCompte` (`GroupSequenceProvider` de `User`, pas le générateur de groupes d'API Platform, qui fait répondre 400 au lieu de 422 à un champ du mauvais type) : `UniqueEntity` sur `email` ne s'applique qu'à `ADMIN_EMAIL_VALIDE` ; sur son propre compte, l'email validé se lit dans les données enregistrées (`getOriginalEntityData()`), car le voter verrait déjà l'adresse saisie.
 - Avec cette séquence, le groupe en cours pendant la validation d'un `User` n'est plus `Default` mais `User`. Un validateur qui valide une contrainte dans son contexte (`inContext()`) précise le groupe `'Default'`, comme `MotDePasseActuelExigeValidator` : sans groupe, la contrainte, qui n'a que `Default`, n'est pas validée, sans erreur.
+- Règle du login (`Assert\Regex` sur `User::$login`) : `User::DELETED_USER_LOGIN` ne la suit pas. `app:create-deleted-user` l'enregistre sans validation ; un `PATCH` de ce compte est refusé (422 sur `login`), limite acceptée de workspace#214.
