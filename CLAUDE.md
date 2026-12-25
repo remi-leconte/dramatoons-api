@@ -41,7 +41,7 @@ docker compose exec php composer test                             # tests PHPUni
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
 - `src/ApiResource/` : ressources qui ne sont pas des entités, sans traitement : `Me` (`/me`), dont le provider est dans `src/State/`.
 - `src/Controller/SessionController.php` : réponse de `POST /session/login` (`user {id, login, roles, verified}`). `POST /session/logout` y est déclarée en `POST` seulement ; le `logout` du pare-feu `main` l'intercepte, et `LogoutListener` répond 204. Sa méthode n'est jamais exécutée (elle lève une exception si le pare-feu ne l'intercepte pas), et un `GET` reçoit 405 sans déconnecter.
-- `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, nouveau mot de passe imposé à la connexion, suppression de son compte). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`.
+- `src/Dto/` : données reçues par les actions sur un compte (mot de passe oublié, nouveau mot de passe, nouveau mot de passe imposé à la connexion, suppression de son compte). Ces actions sont des opérations de `User` (`input:` ce DTO, `output: false` : 204 sans contenu), traitées par un processor de `src/State/`. `PATCH` d'un compte : `ModificationCompteInput`, mais sa réponse est le compte (`.claude/rules/sessions.md`).
 - `src/State/` :
   - `WebtoonProvider` : listing de `GET /webtoons`, ses valeurs permises (`MODES`, `SORTS`) et son cache Redis (voir plus bas) ;
   - `WebtoonProcessor` : affecte le créateur et le titre ;
