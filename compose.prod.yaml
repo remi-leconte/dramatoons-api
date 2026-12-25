@@ -3,7 +3,7 @@ name: dramatoons_api_${DEPLOY_ENV:?DEPLOY_ENV vaut staging ou prod}
 services:
   php:
     # Image publiée par publish.yml : le serveur ne construit rien
-    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    image: ghcr.io/remi-leconte/dramatoons-api@${IMAGE_DIGEST:?IMAGE_DIGEST vaut sha256:<empreinte>}
     environment: &php-environment
       APP_ENV: prod
       APP_DEBUG: "0"
@@ -28,13 +28,13 @@ services:
     user: "0:0"
 
   worker:
-    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    image: ghcr.io/remi-leconte/dramatoons-api@${IMAGE_DIGEST:?IMAGE_DIGEST vaut sha256:<empreinte>}
     environment: *php-environment
     # root pour l'entrypoint, qui lance ensuite la console en www-data
     user: "0:0"
 
   scheduler:
-    image: ghcr.io/remi-leconte/dramatoons-api:${IMAGE_TAG:?IMAGE_TAG vaut sha-<commit> ou vX.Y.Z}
+    image: ghcr.io/remi-leconte/dramatoons-api@${IMAGE_DIGEST:?IMAGE_DIGEST vaut sha256:<empreinte>}
     environment: *php-environment
     user: "0:0"
 
