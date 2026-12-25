@@ -44,8 +44,8 @@ abstract class ApiTestCase extends BaseApiTestCase
         $options = ['headers' => ['Accept' => 'application/ld+json']];
 
         if (null !== $utilisateur) {
-            // Foundry relit l'utilisateur dans le noyau de la requête précédente, dont une modification refusée (422)
-            // reste en mémoire sans être enregistrée : un noyau neuf le relit tel qu'il est en base
+            // Foundry relit l'utilisateur dans le noyau de la requête précédente, où il peut être resté en mémoire
+            // différent de la base : un noyau neuf le relit tel qu'il est enregistré
             static::ensureKernelShutdown();
             $options['auth_bearer'] = static::getContainer()->get(JWTTokenManagerInterface::class)->create($utilisateur);
         }

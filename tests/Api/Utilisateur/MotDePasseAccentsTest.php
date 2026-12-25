@@ -84,6 +84,18 @@ final class MotDePasseAccentsTest extends ApiTestCase
         $this->assertFalse($this->natif()->verify($empreinte, self::decompose(self::COMPOSE)));
     }
 
+    #[DataProvider('formesChoisies')]
+    #[TestDox('Le nouveau mot de passe choisi depuis le profil, $_dataName, est enregistré sous la forme en un caractère')]
+    public function testFormeEnregistreeDepuisLeProfil(string $choisi): void
+    {
+        $compte = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur']);
+        $this->assertSame(200, $this->patch($compte, '/users/'.$compte->getId(), ['plainPassword' => $choisi, 'currentPassword' => 'secret'])->getStatusCode());
+
+        $empreinte = $this->empreinte('lecteur');
+        $this->assertTrue($this->natif()->verify($empreinte, self::COMPOSE));
+        $this->assertFalse($this->natif()->verify($empreinte, self::decompose(self::COMPOSE)));
+    }
+
     #[TestDox('Compte enregistré avant ce changement avec les accents tapés à part : il se connecte toujours en les tapant ainsi')]
     public function testAncienneEmpreinteDecomposee(): void
     {

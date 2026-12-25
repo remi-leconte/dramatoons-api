@@ -148,6 +148,34 @@ final class AdministrationTest extends ApiTestCase
         $this->assertNotSame('2020', $enBase->getCreated()->format('Y'));
     }
 
+    #[TestDox('Une valeur vide ou du mauvais type (login, rôle, état) : 422 avec la violation sur ce champ, et rien n’est enregistré')]
+    public function testValeursNonValides(): void
+    {
+        $administrateur = UserFactory::new()->administrateur()->create();
+        $utilisateur = UserFactory::createOne(['login' => 'lecteur']);
+
+        foreach ([
+            ['login', null, 'Le login est obligatoire.'],
+            ['login', ['x'], null],
+            ['roles', null, 'Les rôles doivent être une liste.'],
+            ['roles', 'ROLE_MODO', 'Les rôles doivent être une liste.'],
+            ['publish', null, null],
+            ['publish', 'non', null],
+        ] as [$champ, $valeur, $message]) {
+            $reponse = $this->patch($administrateur, '/users/'.$utilisateur->getId(), [$champ => $valeur]);
+            $this->assertSame(422, $reponse->getStatusCode());
+            $violations = array_column($reponse->toArray(false)['violations'], 'message', 'propertyPath');
+            $this->assertCount(1, $reponse->toArray(false)['violations']);
+            $this->assertSame([$champ], array_keys($violations));
+            if (null !== $message) {
+                $this->assertSame($message, $violations[$champ]);
+            }
+        }
+
+        $corps = $this->client($administrateur)->request('GET', '/users/'.$utilisateur->getId())->toArray();
+        $this->assertSame(['lecteur', 'ROLE_USER', true], [$corps['login'], $corps['role'], $corps['publish']]);
+    }
+
     #[TestDox('Un administrateur ne peut pas changer directement le mot de passe d’un autre utilisateur')]
     public function testMotDePasseDUnAutre(): void
     {

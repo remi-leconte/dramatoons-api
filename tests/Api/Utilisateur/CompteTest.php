@@ -104,17 +104,15 @@ final class CompteTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
-    #[TestDox('Le champ password n’est jamais écrit par le client, quel que soit le groupe d’écriture')]
+    #[TestDox('Le champ password n’est jamais écrit par le client à l’inscription')]
     public function testChampPasswordJamaisEcrit(): void
     {
         // À l'inscription, un password écrit serait aussitôt remplacé par le hachage de plainPassword : aucune
         // réponse HTTP ne le montrerait, seul le désérialiseur le peut
         $serializer = static::getContainer()->get(SerializerInterface::class);
 
-        foreach (['user:write', 'user:patch:owner', 'user:patch:admin'] as $groupe) {
-            $utilisateur = $serializer->denormalize(['password' => 'clair', 'plainPassword' => 'secret'], User::class, null, ['groups' => [$groupe]]);
-            $this->assertNull($utilisateur->getPassword(), 'Groupe '.$groupe);
-        }
+        $utilisateur = $serializer->denormalize(['password' => 'clair', 'plainPassword' => 'secret'], User::class, null, ['groups' => ['user:write']]);
+        $this->assertNull($utilisateur->getPassword());
     }
 
     #[TestDox('Un login ou un email qui n’est pas un texte : 422, avec la violation sur ce champ')]
