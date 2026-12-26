@@ -77,6 +77,33 @@ final class OpenApiFactory implements OpenApiFactoryInterface
         );
         $paths->addPath('/token/refresh', $refreshPathItem);
 
+        // Déconnexion de l'extension (logout du pare-feu jwt), qu'API Platform ne documente pas
+        $paths->addPath('/token/invalidate', new PathItem(
+            post: new Operation(
+                operationId: 'postInvalidateToken',
+                tags: ['Security'],
+                summary: 'Déconnecter l’extension : révoquer son refresh token (les JWT déjà émis restent valables jusqu’à leur fin)',
+                requestBody: new RequestBody(
+                    content: new ArrayObject([
+                        'application/json' => [
+                            'schema' => [
+                                'type' => 'object',
+                                'properties' => ['refresh_token' => ['type' => 'string']],
+                                'required' => ['refresh_token'],
+                            ],
+                        ],
+                    ]),
+                    required: true
+                ),
+                responses: [
+                    '200' => new Response('Refresh token révoqué, ou déjà invalide : {code, message}'),
+                    '400' => new Response('refresh_token absent : {code, message}'),
+                    '401' => new Response('JWT envoyé en en-tête expiré ou refusé, rien n’est révoqué : {code, message}'),
+                ],
+                security: [],
+            ),
+        ));
+
         // Connexion du site (pare-feu session_login) et sa déconnexion (main), qu'API Platform ne documente pas
         $paths->addPath('/session/login', new PathItem(
             post: new Operation(

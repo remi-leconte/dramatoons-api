@@ -3,11 +3,13 @@
 namespace App\Serializer;
 
 use ApiPlatform\State\SerializerContextBuilderInterface;
+use App\Dto\ModificationCompteInput;
 use App\Entity\User;
 use App\Security\EmailValideVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
+use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
 
 #[AsDecorator(decorates: 'api_platform.serializer.context_builder')]
 final class UserContextBuilder implements SerializerContextBuilderInterface
@@ -43,10 +45,19 @@ final class UserContextBuilder implements SerializerContextBuilderInterface
                 }
             }
 
-            if ($currentUser instanceof User) {
-                if ($targetUser instanceof User && $currentUser->getUserIdentifier() === $targetUser->getUserIdentifier()) {
-                    $this->addGroupIfMissing($context, $normalization ? 'user:read:owner' : 'user:patch:owner');
-                }
+            // Dans la réponse à une modification, « data » est encore ce qui a été reçu
+            $targetId = match (true) {
+                $targetUser instanceof User => $targetUser->getId(),
+                $targetUser instanceof ModificationCompteInput => $targetUser->id,
+                default => null,
+            };
+            if ($currentUser instanceof User && null !== $targetId && $currentUser->getId() === $targetId) {
+                $this->addGroupIfMissing($context, $normalization ? 'user:read:owner' : 'user:patch:owner');
+            }
+
+            if (!$normalization && $targetUser instanceof User && ModificationCompteInput::class === ($context['input']['class'] ?? null)) {
+                $context[self::ASSIGN_OBJECT_TO_POPULATE] = false;
+                $context[AbstractNormalizer::OBJECT_TO_POPULATE] = new ModificationCompteInput($targetUser);
             }
         }
 

@@ -4,6 +4,7 @@
 namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
+use App\Dto\ModificationCompteInput;
 use App\Dto\MotDePasseFuiteInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
@@ -17,7 +18,7 @@ use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
 use App\Validator\GroupesValidationCompte;
-use App\Validator\MotDePasseActuelExige;
+use App\Validator\NomUtilisateur;
 use App\Validator\NouveauMotDePasse;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
@@ -45,7 +46,6 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 #[ORM\HasLifecycleCallbacks]
 #[Assert\GroupSequenceProvider(provider: GroupesValidationCompte::class)]
-#[MotDePasseActuelExige]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.", groups: [GroupesValidationCompte::ADRESSE_UNIQUE])]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
 // Pour la version précédente, dont le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
@@ -81,6 +81,9 @@ use Symfony\Component\Security\Core\User\UserInterface;
             )
         ),
         new Patch(
+            input: ModificationCompteInput::class,
+            // Sinon un champ du mauvais type dans un input répond 400, au lieu de 422 avec sa violation
+            collectDenormalizationErrors: true,
             denormalizationContext: ['groups' => []],
             normalizationContext: ['groups' => ['user:read']],
             security: "is_granted('ADMIN_EMAIL_VALIDE') or object == user",
@@ -198,7 +201,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
 
     #[ORM\Column(length: 180, nullable: true, unique: true)]
     #[Assert\Email(message: "L'adresse email n'est pas valide.")]
-    #[Groups(['user:read:owner', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
+    #[Groups(['user:read:owner', 'user:write'])]
     private ?string $email = null;
 
     // Pas unique : plusieurs comptes peuvent attendre la même adresse ; la première validée devient leur email (fiche 0015)
@@ -207,10 +210,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     private ?string $pendingEmail = null;
 
     #[ORM\Column(type: 'json')]
-    #[Assert\Type(type: 'list', message: 'Les rôles doivent être une liste.')]
-    #[Assert\Count(exactly: 1, exactMessage: 'Un utilisateur a un seul rôle.')]
-    #[Assert\All([new Assert\NotNull(message: "Ce rôle n'existe pas."), new Assert\Choice(choices: ['ROLE_USER', 'ROLE_MODO', 'ROLE_ADMIN'], message: "Ce rôle n'existe pas.")])]
-    #[Groups(['user:read:owner', 'user:patch:admin'])]
+    #[Groups(['user:read:owner'])]
     private ?array $roles = null;
 
     #[ORM\Column(length: 255)]
@@ -219,18 +219,12 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     #[Assert\NotNull(message: "Le mot de passe est obligatoire.", groups: ['user:create'])]
     #[Assert\NotBlank(message: "Le mot de passe est obligatoire.", allowNull: true)]
     #[NouveauMotDePasse]
-    #[Groups(['user:write', 'user:patch:owner'])]
+    #[Groups(['user:write'])]
     private ?string $plainPassword = null;
 
-    /** Exigé pour changer de mot de passe, d'email ou de login (MotDePasseActuelExige), jamais enregistré. */
-    #[Groups(['user:patch:owner'])]
-    private ?string $currentPassword = null;
-
     #[ORM\Column(length: 255, unique: true)]
-    #[Groups(['user:read', 'webtoon_user:read', 'user:write', 'user:patch:owner', 'user:patch:admin'])]
-    #[Assert\NotBlank(message: "Le login est obligatoire.")]
-    // \z et non $, qui laisserait passer un saut de ligne final
-    #[Assert\Regex(pattern: '/^[A-Za-z0-9_-]{4,30}\z/', message: "Le nom d'utilisateur doit faire de 4 à 30 caractères : lettres sans accent, chiffres, tiret (-) et tiret bas (_).")]
+    #[Groups(['user:read', 'webtoon_user:read', 'user:write'])]
+    #[NomUtilisateur]
     private ?string $login = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
@@ -246,7 +240,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     private ?string $rememberToken = null;
 
     #[ORM\Column(type: 'boolean', nullable: true, options: ['default' => true])]
-    #[Groups(['user:read:owner', 'user:patch:admin'])]
+    #[Groups(['user:read:owner'])]
     private ?bool $publish = true;
 
     #[ORM\Column(name: 'lastLogin', type: 'datetime_immutable', nullable: true)]
@@ -347,10 +341,15 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
 
     public function setEmail(?string $email): static
     {
-        // Un champ vidé vaut « aucune adresse » : l'index unique refuserait sinon un second compte vide
-        $this->email = null === $email || '' === trim($email) ? null : $email;
+        $this->email = self::adresseOuNull($email);
 
         return $this;
+    }
+
+    // Un champ vidé vaut « aucune adresse » : l'index unique refuserait sinon un second compte vide
+    public static function adresseOuNull(?string $email): ?string
+    {
+        return null === $email || '' === trim($email) ? null : $email;
     }
 
     public function getPendingEmail(): ?string
@@ -413,18 +412,6 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     {
         // Normalisé avant la validation : la longueur et la base des fuites portent sur le mot de passe enregistré
         $this->plainPassword = null === $plainPassword ? null : HacheurMotDePasse::normaliser($plainPassword);
-
-        return $this;
-    }
-
-    public function getCurrentPassword(): ?string
-    {
-        return $this->currentPassword;
-    }
-
-    public function setCurrentPassword(?string $currentPassword): static
-    {
-        $this->currentPassword = $currentPassword;
 
         return $this;
     }

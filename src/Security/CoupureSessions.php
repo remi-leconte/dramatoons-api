@@ -57,13 +57,13 @@ final class CoupureSessions
     #[AsEventListener(event: KernelEvents::RESPONSE, priority: 10)]
     public function onKernelResponse(ResponseEvent $event): void
     {
-        // Une requête qui échoue n'a rien changé, la suppression du compte comprise
+        // Un refus n'a rien changé, la suppression du compte comprise ; panne après l'enregistrement : limite acceptée
         if (!$event->isMainRequest() || !$event->getRequest()->attributes->getBoolean(self::ATTRIBUT) || !$event->getResponse()->isSuccessful()) {
             return;
         }
 
         // Pare-feu de l'extension, sans session
-        if (null === $this->security->getFirewallConfig($event->getRequest())?->getLogout()) {
+        if (false !== $this->security->getFirewallConfig($event->getRequest())?->isStateless()) {
             return;
         }
 

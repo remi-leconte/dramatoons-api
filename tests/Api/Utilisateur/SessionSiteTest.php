@@ -11,6 +11,8 @@ use App\Tests\Factory\WebtoonFactory;
 use App\Tests\MiseEnFileSimulee;
 use App\Tests\ServeurMailsSimule;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Event\PreUpdateEventArgs;
+use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\BrowserKit\Cookie;
@@ -538,6 +540,164 @@ final class SessionSiteTest extends ApiTestCase
 
         $this->assertSame(200, $this->client()->request('POST', '/token/refresh', ['json' => ['refresh_token' => $extension['refresh_token']]])->getStatusCode());
         $this->assertNotNull($this->derniereConnexion($utilisateur), 'Renouvellement de jeton');
+    }
+
+    /**
+     * Limite des changements déjà atteinte, changement refusé, code de la réponse.
+     *
+     * @return iterable<string, array{bool, array<string, mixed>, int}>
+     */
+    public static function changementsRefuses(): iterable
+    {
+        yield 'mot de passe, après cinq changements dans l’heure' => [true, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'secret'], 429];
+        yield 'login, après cinq changements dans l’heure' => [true, ['login' => 'nouveau-login', 'currentPassword' => 'secret'], 429];
+        yield 'email, après cinq changements dans l’heure' => [true, ['email' => 'nouveau@dramatoons.test', 'currentPassword' => 'secret'], 429];
+        yield 'login déjà pris' => [false, ['login' => 'deja-pris', 'currentPassword' => 'secret'], 422];
+        yield 'login non permis' => [false, ['login' => 'a b', 'currentPassword' => 'secret'], 422];
+        yield 'login, mot de passe actuel faux' => [false, ['login' => 'nouveau-login', 'currentPassword' => 'faux'], 422];
+        yield 'mot de passe, mot de passe actuel faux' => [false, ['plainPassword' => 'nouveau mot de passe', 'currentPassword' => 'faux'], 422];
+        yield 'mot de passe trop court' => [false, ['plainPassword' => 'court', 'currentPassword' => 'secret'], 422];
+        yield 'email non valide' => [false, ['email' => 'pas-une-adresse', 'currentPassword' => 'secret'], 422];
+        yield 'login permis avec un email du mauvais type' => [false, ['login' => 'nouveau-login', 'email' => 123, 'currentPassword' => 'secret'], 422];
+    }
+
+    /**
+     * @param array<string, mixed> $changement
+     */
+    #[DataProvider('changementsRefuses')]
+    #[TestDox('Un changement refusé ($_dataName) ne déconnecte pas et n’enregistre rien')]
+    public function testChangementRefuse(bool $limiteAtteinte, array $changement, int $code): void
+    {
+        UserFactory::createOne(['login' => 'deja-pris']);
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        if ($limiteAtteinte) {
+            static::getContainer()->get('limiter.modifications_compte')->create((string) $utilisateur->getId())->consume(5);
+        }
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), [
+            'json' => $changement,
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+
+        $this->assertSame($code, $reponse->getStatusCode());
+        $this->assertResteConnecteSansChangement($navigateur);
+    }
+
+    #[TestDox('Un login pris au même instant par un autre compte (409, refusé par la base) ne déconnecte pas et n’enregistre rien')]
+    public function testChangementRefuseParLaBase(): void
+    {
+        $autre = UserFactory::createOne();
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $navigateur->getKernelBrowser()->disableReboot();
+        $connexion = static::getContainer()->get(Connection::class);
+        // L'autre compte prend le login juste après la validation, comme deux requêtes simultanées
+        static::getContainer()->get('doctrine')->getManager()->getEventManager()->addEventListener(Events::preUpdate, new class($connexion, (int) $autre->getId()) {
+            public function __construct(private readonly Connection $connexion, private readonly int $autre) {}
+
+            public function preUpdate(PreUpdateEventArgs $evenement): void
+            {
+                if ($evenement->getObject() instanceof User && $evenement->hasChangedField('login')) {
+                    $this->connexion->update('user', ['login' => 'nouveau-login'], ['id' => $this->autre]);
+                }
+            }
+        });
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), [
+            'json' => ['login' => 'nouveau-login', 'currentPassword' => 'secret'],
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+
+        $this->assertSame(409, $reponse->getStatusCode());
+        $navigateur->getKernelBrowser()->enableReboot();
+        $this->assertResteConnecteSansChangement($navigateur);
+    }
+
+    #[TestDox('Une panne de la base à l’enregistrement (500) ne déconnecte pas et n’enregistre rien')]
+    public function testPanneALEnregistrement(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+        $navigateur->getKernelBrowser()->disableReboot();
+        static::getContainer()->get('doctrine')->getManager()->getEventManager()->addEventListener(Events::preUpdate, new class {
+            public function preUpdate(PreUpdateEventArgs $evenement): void
+            {
+                if ($evenement->hasChangedField('login')) {
+                    throw new \RuntimeException('Panne simulée');
+                }
+            }
+        });
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), [
+            'json' => ['login' => 'nouveau-login', 'currentPassword' => 'secret'],
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+
+        $this->assertSame(500, $reponse->getStatusCode());
+        $navigateur->getKernelBrowser()->enableReboot();
+        $this->assertResteConnecteSansChangement($navigateur);
+    }
+
+    #[TestDox('Trop de mots de passe actuels faux (429) : le changement de login est refusé sans déconnecter')]
+    public function testMotDePasseActuelBloque(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+        $navigateur = $this->navigateurConnecte($utilisateur);
+
+        foreach ([...array_fill(0, 5, ['faux', 422]), ['secret', 429]] as [$motDePasse, $code]) {
+            $reponse = $navigateur->request('PATCH', '/users/'.$utilisateur->getId(), [
+                'json' => ['login' => 'nouveau-login', 'currentPassword' => $motDePasse],
+                'headers' => ['Content-Type' => 'application/merge-patch+json'],
+            ]);
+            $this->assertSame($code, $reponse->getStatusCode());
+            $this->assertConnecte($navigateur, 'lecteur');
+        }
+
+        // La connexion finale de l'assertion serait bloquée par le même compteur
+        static::getContainer()->get('cache.limiteur_connexion')->clear();
+        $this->assertResteConnecteSansChangement($navigateur);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function changementsRefusesAUnAdministrateur(): iterable
+    {
+        yield 'email déjà pris' => [['email' => 'pris@dramatoons.test'], 'email'];
+        yield 'rôle inexistant' => [['roles' => ['ROLE_INCONNU']], 'roles[0]'];
+    }
+
+    /**
+     * @param array<string, mixed> $changement
+     */
+    #[DataProvider('changementsRefusesAUnAdministrateur')]
+    #[TestDox('Un administrateur dont le changement de son propre compte est refusé ($_dataName) reste connecté, avec son ancien login')]
+    public function testChangementRefuseAUnAdministrateur(array $changement, string $champ): void
+    {
+        UserFactory::createOne(['email' => 'pris@dramatoons.test']);
+        $administrateur = UserFactory::new()->administrateur()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
+        $navigateur = $this->navigateurConnecte($administrateur);
+
+        $reponse = $navigateur->request('PATCH', '/users/'.$administrateur->getId(), [
+            'json' => $changement + ['login' => 'nouveau-login', 'currentPassword' => 'secret'],
+            'headers' => ['Content-Type' => 'application/merge-patch+json'],
+        ]);
+
+        $this->assertSame(422, $reponse->getStatusCode());
+        $this->assertSame([$champ], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+        $this->assertResteConnecteSansChangement($navigateur);
+        $this->assertSame('ROLE_ADMIN', $navigateur->request('GET', '/users/'.$administrateur->getId())->toArray()['role']);
+    }
+
+    private function assertResteConnecteSansChangement(Client $navigateur): void
+    {
+        $this->assertConnecte($navigateur, 'lecteur');
+        $this->assertConnecte($this->sansSession($navigateur), 'lecteur');
+        $enregistre = static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'lecteur']);
+        $this->assertSame('lecteur@dramatoons.test', $enregistre?->getEmail());
+        $this->assertNull($enregistre->getPendingEmail());
+        $this->assertSame(200, $this->connexionSite($this->navigateur(), 'lecteur', 'secret')->getStatusCode());
     }
 
     #[TestDox('Un changement d’email ne déconnecte pas')]

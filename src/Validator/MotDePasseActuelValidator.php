@@ -2,7 +2,6 @@
 
 namespace App\Validator;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RateLimiter\RequestRateLimiterInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -25,7 +24,6 @@ final class MotDePasseActuelValidator extends UserPasswordValidator
         #[Autowire(service: 'app.limiteur_connexion')]
         private readonly RequestRateLimiterInterface $limiteur,
         private readonly RequestStack $requestStack,
-        private readonly EntityManagerInterface $entityManager,
     ) {
         parent::__construct($tokenStorage, $hasherFactory);
     }
@@ -41,9 +39,7 @@ final class MotDePasseActuelValidator extends UserPasswordValidator
             return;
         }
 
-        // Le login enregistré, pas celui que la même requête est peut-être en train de changer
-        $login = $this->entityManager->getUnitOfWork()->getOriginalEntityData($utilisateur)['login'] ?? $utilisateur->getUserIdentifier();
-        $requete->attributes->set(SecurityRequestAttributes::LAST_USERNAME, $login);
+        $requete->attributes->set(SecurityRequestAttributes::LAST_USERNAME, $utilisateur->getUserIdentifier());
 
         // Compté avant la vérification, comme à la connexion : des essais simultanés comptent tous
         $limite = $this->limiteur->consume($requete);

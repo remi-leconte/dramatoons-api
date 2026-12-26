@@ -9,11 +9,11 @@ final class JwtRequestMatcher implements RequestMatcherInterface
 {
     public function matches(Request $request): bool
     {
-        if ('/token/refresh' === $request->getPathInfo()) {
+        if (in_array($request->getPathInfo(), ['/token/refresh', '/token/invalidate'], true)) {
             return true;
         }
 
-        // Connexion et déconnexion du site, même envoyées avec un jeton : le pare-feu de l'extension n'a pas de déconnexion
+        // Connexion et déconnexion du site, même envoyées avec un jeton : elles portent sur la session du site
         if (str_starts_with($request->getPathInfo(), '/session/')) {
             return false;
         }

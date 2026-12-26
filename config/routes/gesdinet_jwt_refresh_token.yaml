@@ -1,2 +1,7 @@
 gesdinet_jwt_refresh_token:
     path: /token/refresh
+
+# Interceptée par le logout du pare-feu jwt
+token_invalidate:
+    path: /token/invalidate
+    methods: [POST]

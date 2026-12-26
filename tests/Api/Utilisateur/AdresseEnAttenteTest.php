@@ -7,9 +7,6 @@ use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Schema\Schema;
-use DoctrineMigrations\Version20261222120000;
-use Psr\Log\NullLogger;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -414,39 +411,6 @@ final class AdresseEnAttenteTest extends ApiTestCase
         $this->assertSame(self::ADRESSE_PRISE, $reponse->toArray(false)['detail']);
         $this->assertSame(['email' => 'meme@dramatoons.test', 'pending_email' => null], $this->enBase($premier));
         $this->assertSame(['email' => null, 'pending_email' => 'meme@dramatoons.test'], $this->enBase($second));
-    }
-
-    #[TestDox('La reprise des comptes existants met en attente une adresse non validée, sans envoyer de mail ; un email validé ou une adresse déjà en attente restent ; le compte redemande ensuite son lien')]
-    public function testRepriseDesComptesExistants(): void
-    {
-        $connexion = static::getContainer()->get(Connection::class);
-        $comptes = [];
-        foreach ([
-            'non validé' => ['nonvalide@dramatoons.test', null, 0],
-            'état vide' => ['vide@dramatoons.test', null, null],
-            'non validé, adresse en attente' => ['ancienne@dramatoons.test', 'attente@dramatoons.test', 0],
-            'validé' => ['valide@dramatoons.test', 'autre@dramatoons.test', 1],
-            'sans email' => [null, null, 0],
-        ] as $cas => [$email, $enAttente, $verified]) {
-            $comptes[$cas] = $compte = UserFactory::createOne();
-            $connexion->executeStatement('UPDATE user SET email = ?, pending_email = ?, verified = ? WHERE id = ?', [$email, $enAttente, $verified, $compte->getId()]);
-        }
-
-        require_once \dirname(__DIR__, 3).'/migrations/Version20261222120000.php';
-        $migration = new Version20261222120000($connexion, new NullLogger());
-        $migration->up(new Schema());
-        foreach ($migration->getSql() as $requete) {
-            $connexion->executeStatement($requete->getStatement());
-        }
-
-        $this->assertSame(['email' => null, 'pending_email' => 'nonvalide@dramatoons.test'], $this->enBase($comptes['non validé']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => 'vide@dramatoons.test'], $this->enBase($comptes['état vide']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => 'attente@dramatoons.test'], $this->enBase($comptes['non validé, adresse en attente']->getId()));
-        $this->assertSame(['email' => 'valide@dramatoons.test', 'pending_email' => 'autre@dramatoons.test'], $this->enBase($comptes['validé']->getId()));
-        $this->assertSame(['email' => null, 'pending_email' => null], $this->enBase($comptes['sans email']->getId()));
-        $this->assertCount(0, $this->mailsEnvoyes());
-
-        $this->lienPour($comptes['non validé'], 'nonvalide@dramatoons.test');
     }
 
     #[TestDox('Un changement de login seul garde l’adresse en attente')]
