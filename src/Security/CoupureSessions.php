@@ -63,7 +63,7 @@ final class CoupureSessions
         }
 
         // Pare-feu de l'extension, sans session
-        if (null === $this->security->getFirewallConfig($event->getRequest())?->getLogout()) {
+        if (false !== $this->security->getFirewallConfig($event->getRequest())?->isStateless()) {
             return;
         }
 
