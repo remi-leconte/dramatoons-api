@@ -42,6 +42,9 @@ security:
             jwt: ~
             refresh_jwt:
                 check_path: /token/refresh
+            logout:
+                # Nom de la route, déclarée en POST seulement
+                path: token_invalidate
             user_checker: App\Security\UserChecker
 
         # Connexion du site, à part : dans main, login_throttling compterait aussi la reconnexion par « se souvenir
