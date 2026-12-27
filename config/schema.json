@@ -5345,6 +5345,9 @@
                     }
                 }
             },
+            "liip_monitor": {
+                "$ref": "#/$defs/types/variable"
+            },
             "lock": {
                 "anyOf": [
                     {
@@ -13955,6 +13958,9 @@
         "lexik_jwt_authentication": {
             "$ref": "#/$defs/nodes/lexik_jwt_authentication"
         },
+        "liip_monitor": {
+            "$ref": "#/$defs/nodes/liip_monitor"
+        },
         "lock": {
             "$ref": "#/$defs/nodes/lock"
         },
@@ -14045,6 +14051,9 @@
                 "imports": true,
                 "lexik_jwt_authentication": {
                     "$ref": "#/$defs/nodes/lexik_jwt_authentication"
+                },
+                "liip_monitor": {
+                    "$ref": "#/$defs/nodes/liip_monitor"
                 },
                 "lock": {
                     "$ref": "#/$defs/nodes/lock"
@@ -14154,6 +14163,9 @@
                 "lexik_jwt_authentication": {
                     "$ref": "#/$defs/nodes/lexik_jwt_authentication"
                 },
+                "liip_monitor": {
+                    "$ref": "#/$defs/nodes/liip_monitor"
+                },
                 "lock": {
                     "$ref": "#/$defs/nodes/lock"
                 },
@@ -14256,6 +14268,9 @@
                 },
                 "lexik_jwt_authentication": {
                     "$ref": "#/$defs/nodes/lexik_jwt_authentication"
+                },
+                "liip_monitor": {
+                    "$ref": "#/$defs/nodes/liip_monitor"
                 },
                 "lock": {
                     "$ref": "#/$defs/nodes/lock"

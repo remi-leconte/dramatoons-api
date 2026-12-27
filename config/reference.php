@@ -2366,6 +2366,128 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *     }>,
  * }
+ * @psalm-type LiipMonitorConfig = array{
+ *     enable_controller?: bool|Param, // Default: false
+ *     view_template?: scalar|Param|null, // Default: null
+ *     failure_status_code?: int|Param, // Default: 502
+ *     mailer?: bool|array{
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         recipient?: Param|string|list<scalar|Param|null>,
+ *         sender?: scalar|Param|null,
+ *         subject?: scalar|Param|null,
+ *         send_on_warning?: bool|Param, // Default: true
+ *     },
+ *     default_group?: scalar|Param|null, // Default: "default"
+ *     checks?: array{
+ *         groups?: array<array{ // Default: []
+ *             php_extensions?: list<scalar|Param|null>,
+ *             php_flags?: array<scalar|Param|null>,
+ *             php_version?: array<scalar|Param|null>,
+ *             process_running?: mixed, // Process name/pid or an array of process names/pids
+ *             readable_directory?: list<scalar|Param|null>,
+ *             writable_directory?: list<scalar|Param|null>,
+ *             class_exists?: list<scalar|Param|null>,
+ *             cpu_performance?: scalar|Param|null, // Benchmark CPU performance and return failure if it is below the given ratio
+ *             disk_usage?: array{ // Checks to see if the disk usage is below warning/critical percent thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *                 path?: scalar|Param|null, // Default: "%kernel.cache_dir%"
+ *             },
+ *             symfony_requirements?: array{ // Checks Symfony2 requirements file
+ *                 file?: scalar|Param|null, // Default: "%kernel.root_dir%/SymfonyRequirements.php"
+ *             },
+ *             opcache_memory?: array{ // Checks to see if the OpCache memory usage is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             apc_memory?: array{ // Checks to see if the APC memory usage is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             apc_fragmentation?: array{ // Checks to see if the APC fragmentation is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             doctrine_dbal?: mixed, // Connection name or an array of connection names // Default: null
+ *             doctrine_mongodb?: mixed, // Connection name or an array of connection names // Default: null
+ *             doctrine_migrations?: Param|string|array<Param|string|array{ // Default: []
+ *                 configuration_file?: scalar|Param|null, // Absolute path to doctrine migrations configuration
+ *                 connection?: scalar|Param|null, // Connection name from doctrine DBAL configuration
+ *             }>,
+ *             memcache?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 11211
+ *             }>,
+ *             memcached?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 11211
+ *             }>,
+ *             redis?: Param|string|array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 6379
+ *                 password?: scalar|Param|null, // Default: null
+ *                 dsn?: scalar|Param|null, // Default: null
+ *             }>,
+ *             http_service?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 80
+ *                 path?: scalar|Param|null, // Default: "/"
+ *                 status_code?: int|Param, // Default: 200
+ *                 content?: scalar|Param|null, // Default: null
+ *             }>,
+ *             guzzle_http_service?: array<array{ // Default: []
+ *                 url?: scalar|Param|null, // Default: "localhost"
+ *                 headers?: mixed, // Default: []
+ *                 options?: mixed, // Default: []
+ *                 status_code?: int|Param, // Default: 200
+ *                 content?: scalar|Param|null, // Default: null
+ *                 method?: scalar|Param|null, // Default: "GET"
+ *                 body?: scalar|Param|null, // Default: null
+ *             }>,
+ *             rabbit_mq?: Param|string|array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 5672
+ *                 user?: scalar|Param|null, // Default: "guest"
+ *                 password?: scalar|Param|null, // Default: "guest"
+ *                 vhost?: scalar|Param|null, // Default: "/"
+ *                 dsn?: scalar|Param|null, // Default: null
+ *             }>,
+ *             symfony_version?: bool|Param, // Checks the version of this app against the latest stable release
+ *             custom_error_pages?: array{ // Checks if error pages have been customized for given error codes
+ *                 error_codes?: list<scalar|Param|null>,
+ *                 path?: scalar|Param|null, // The directory where your custom error page twig templates are located. Keep as "%kernel.project_dir%" to use default location. // Default: "%kernel.project_dir%"
+ *                 controller?: scalar|Param|null, // Deprecated: The custom error page controller option is no longer used; the corresponding config parameter was deprecated in 2.13 and will be dropped in 3.0. // Default: null
+ *             },
+ *             security_advisory?: array{ // Checks installed composer dependencies against the Security Advisory database
+ *                 lock_file?: scalar|Param|null, // Default: "%kernel.project_dir%/composer.lock"
+ *             },
+ *             stream_wrapper_exists?: list<scalar|Param|null>,
+ *             file_ini?: list<scalar|Param|null>,
+ *             file_json?: list<scalar|Param|null>,
+ *             file_xml?: list<scalar|Param|null>,
+ *             file_yaml?: list<scalar|Param|null>,
+ *             pdo_connections?: array<array{ // Default: []
+ *                 dsn?: scalar|Param|null, // Default: null
+ *                 username?: scalar|Param|null, // Default: null
+ *                 password?: scalar|Param|null, // Default: null
+ *                 timeout?: int|Param, // Default: 1
+ *             }>,
+ *             messenger_transports?: array<array{ // Default: []
+ *                 critical_threshold?: int|Param,
+ *                 warning_threshold?: int|Param|null, // Default: null
+ *                 service?: scalar|Param|null, // Default: null
+ *             }>,
+ *             expressions?: array<array{ // Default: []
+ *                 label?: scalar|Param|null,
+ *                 warning_expression?: scalar|Param|null, // Default: null
+ *                 critical_expression?: scalar|Param|null, // Default: null
+ *                 warning_message?: scalar|Param|null, // Default: null
+ *                 critical_message?: scalar|Param|null, // Default: null
+ *             }>,
+ *         }>,
+ *     },
+ *     ...<string, mixed>
+ * }
  * @psalm-type ConfigType = array{
  *     imports?: ImportsConfig,
  *     parameters?: ParametersConfig,
@@ -2399,6 +2521,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *     symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *     monolog?: MonologConfig,
+ *     liip_monitor?: LiipMonitorConfig,
  *     "when@dev"?: array{
  *         imports?: ImportsConfig,
  *         parameters?: ParametersConfig,
@@ -2435,6 +2558,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
  *     },
  *     "when@prod"?: array{
  *         imports?: ImportsConfig,
@@ -2469,6 +2593,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
  *     },
  *     "when@test"?: array{
  *         imports?: ImportsConfig,
@@ -2506,6 +2631,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
  *     },
  *     ...<string, ExtensionType|array{ // extra keys must follow the when@%env% pattern or match an extension alias
  *         imports?: ImportsConfig,
