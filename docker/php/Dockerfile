@@ -80,6 +80,12 @@ RUN { \
     echo 'opcache.jit_buffer_size=128M'; \
     } > /usr/local/etc/php/conf.d/opcache-recommended.ini
 
+# L'image officielle note chaque appel, toujours « /index.php » : les accès sont notés par le proxy
+RUN { \
+    echo '[www]'; \
+    echo 'access.log = /dev/null'; \
+    } > /usr/local/etc/php-fpm.d/zz-journal-acces.conf
+
 COPY --from=builder /var/www/html /var/www/html
 
 RUN mkdir -p /var/www/html/var /var/www/html/public/upload /var/www/html/config/jwt \
