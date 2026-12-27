@@ -6,8 +6,10 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Factory\UserFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\TestDox;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 #[TestDox('Vérification de l’email : lien valable 1 h (POST /users/verify et /users/resend-verification)')]
 final class VerificationEmailTest extends ApiTestCase
@@ -128,6 +130,86 @@ final class VerificationEmailTest extends ApiTestCase
         }
         $this->assertFalse($this->utilisateur($utilisateur->getId())->isVerified());
         $this->assertFalse($this->utilisateur($autre->getId())->isVerified());
+    }
+
+    /**
+     * Appel du front pour un lien dont les paramètres suivent un « # » : ils sont dans le corps, rien dans l'URL.
+     */
+    private function verifierParLeCorps(string $parametres): ResponseInterface
+    {
+        parse_str($parametres, $valeurs);
+
+        return $this->post(null, '/users/verify', $valeurs);
+    }
+
+    #[TestDox('Les paramètres du lien envoyés dans le corps vérifient l’email comme dans l’URL : 204, sans contenu, et de même une seconde fois')]
+    public function testVerificationParLeCorps(): void
+    {
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $adresse = $utilisateur->getPendingEmail();
+        $this->renvoyerLien($utilisateur);
+        $lien = $this->lienDeVerification((string) $adresse);
+
+        foreach (['première fois', 'seconde fois'] as $cas) {
+            $reponse = $this->verifierParLeCorps($lien);
+
+            $this->assertResponseStatusCodeSame(204, $cas);
+            $this->assertSame('', $reponse->getContent());
+            $this->assertSame($adresse, $this->utilisateur($utilisateur->getId())->getEmail());
+        }
+    }
+
+    #[TestDox('Sans corps, mais avec le type de contenu que le front envoie toujours, les paramètres sont lus dans l’URL')]
+    public function testVerificationParLUrlAvecTypeDeContenu(): void
+    {
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+
+        $this->client()->request('POST', '/users/verify?'.$this->lienSigne($utilisateur, time() + 1800), ['headers' => ['Content-Type' => 'application/ld+json']]);
+
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertTrue($this->utilisateur($utilisateur->getId())->isVerified());
+    }
+
+    #[TestDox('Dans le corps, un lien expiré est refusé (400), un lien modifié ou incomplet aussi (404) : l’email reste non vérifié')]
+    public function testLienRefuseParLeCorps(): void
+    {
+        $utilisateur = UserFactory::new()->emailAValider()->create();
+        $autre = UserFactory::new()->emailAValider()->create();
+        parse_str($this->lienSigne($utilisateur, time() + 1800), $parametres);
+
+        $this->verifierParLeCorps($this->lienSigne($utilisateur, time() - 60));
+        $this->assertResponseStatusCodeSame(400);
+
+        $liens = [
+            'sans signature' => array_diff_key($parametres, ['signature' => 0]),
+            'autre compte' => ['id' => $autre->getId()] + $parametres,
+            'échéance repoussée' => ['expires' => $parametres['expires'] + 3600] + $parametres,
+            'vide' => [],
+        ];
+        foreach ($liens as $cas => $lien) {
+            $this->verifierParLeCorps(http_build_query($lien));
+            $this->assertResponseStatusCodeSame(404, $cas);
+        }
+        $this->assertFalse($this->utilisateur($utilisateur->getId())->isVerified());
+        $this->assertFalse($this->utilisateur($autre->getId())->isVerified());
+    }
+
+    #[TestDox('Un corps illisible est refusé : 400')]
+    #[DataProvider('corpsIllisibles')]
+    public function testCorpsIllisible(string $corps): void
+    {
+        $this->client()->request('POST', '/users/verify', ['headers' => ['Content-Type' => 'application/ld+json'], 'body' => $corps]);
+
+        $this->assertResponseStatusCodeSame(400);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function corpsIllisibles(): iterable
+    {
+        yield 'JSON coupé' => ['{"id":'];
+        yield 'JSON qui n’est pas un objet' => ['"abc"'];
     }
 
     #[TestDox('Après un changement d’email, l’ancienne adresse reste celle du compte, validée, et un lien valable 1 h est envoyé à la nouvelle, en attente')]
