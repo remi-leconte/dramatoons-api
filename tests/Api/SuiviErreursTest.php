@@ -7,6 +7,8 @@ use App\EventListener\CopieSessionListener;
 use App\Service\PreparationErreur;
 use App\Tests\BaseDesFuitesSimulee;
 use App\Tests\Factory\UserFactory;
+use App\Tests\Factory\WebtoonFactory;
+use App\Tests\Factory\WebtoonUserFactory;
 use App\Tests\MiseEnFileSimulee;
 use App\Tests\ServeurMailsSimule;
 use App\Tests\SuiviErreursSimule;
@@ -142,6 +144,12 @@ final class SuiviErreursTest extends ApiTestCase
         yield 'adresse inconnue' => [static fn (self $test): int => $test->client()->request('GET', '/nulle-part')->getStatusCode(), 404];
         yield 'méthode refusée' => [static fn (self $test): int => $test->client()->request('PUT', '/login')->getStatusCode(), 405];
         yield 'saisie invalide' => [static fn (self $test): int => $test->post(null, '/users', ['login' => 'a', 'plainPassword' => 'court'])->getStatusCode(), 422];
+        yield 'chapitre à virgule, premier suivi' => [static fn (self $test): int => $test->post(UserFactory::createOne(), '/webtoon_users', ['webtoon' => '/webtoons/'.WebtoonFactory::createOne(['publish' => true])->getId(), 'bookmark' => 12.5])->getStatusCode(), 422];
+        yield 'chapitre à virgule, suivi existant' => [static function (self $test): int {
+            $suivi = WebtoonUserFactory::createOne();
+
+            return $test->patch($suivi->getReader(), '/webtoon_users/'.$suivi->getId(), ['bookmark' => 12.5])->getStatusCode();
+        }, 422];
         yield 'trop de demandes' => [static function (self $test): int {
             $test->post(null, '/users/forgot-password', ['email' => 'inconnu@dramatoons.test']);
 
