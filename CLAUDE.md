@@ -35,7 +35,7 @@ docker compose exec php composer test                             # tests PHPUni
 - `.env`, versionné : valeurs par défaut du dev, sans secret. `.env.local`, non versionné : valeurs propres à la machine, lues par Symfony après `.env`. Dans les conteneurs, les vraies variables d'environnement l'emportent (`REDIS_URL` via `compose.yaml`).
 - Compose ne lit que `.env` : MariaDB prend les valeurs par défaut de `compose.yaml`, auxquelles correspond le `DATABASE_URL` de `.env`. MariaDB ne lit ces variables qu'à la création de sa base : avec une base existante, `.env.local` définit le `DATABASE_URL` de ses vrais identifiants.
 - En test, Symfony lit `.env.test` puis `.env.test.local` (pas `.env.local`) : en dev, `.env.test.local` donne un compte MariaDB qui peut créer la base de test.
-- Une nouvelle variable d'environnement s'ajoute dans `.env` (valeur de dev) et dans l'`environment` de `compose.prod.yaml`. Exceptions, facultatives et lues seulement par le suivi des erreurs : `DEPLOY_ENV` et `APP_VERSION`, posée dans l'image, n'existent qu'en recette et en prod.
+- Une nouvelle variable d'environnement s'ajoute dans `.env` (valeur de dev) et dans l'`environment` de `compose.prod.yaml`. Deux exceptions, que Symfony ne lit que pour le suivi des erreurs : `DEPLOY_ENV`, déjà réglée sur chaque serveur pour Compose, n'est pas dans `.env` (sans elle, Symfony prend `kernel.environment`) ; `APP_VERSION`, posée dans l'image à sa construction, n'est ni dans l'un ni dans l'autre.
 
 ## Organisation
 - `src/Entity/` : entités ; leurs `#[ApiResource]` définissent opérations, `security`, groupes et filtres des listes (`parameters`).
