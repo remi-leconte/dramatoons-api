@@ -24,7 +24,7 @@ $noyau->getContainer()->get('event_dispatcher')->addListener('kernel.request', s
     // La bibliothèque peut n'inscrire sa fonction d'arrêt que pendant l'arrêt : celle qui affiche s'inscrit alors après elle
     register_shutdown_function(static fn () => register_shutdown_function(static function (): void {
         ob_get_level() > 0 && ob_end_clean();
-        echo "\n", json_encode(array_map(static fn (Event $evenement): string => $evenement->getExceptions()[0]->getValue(), SuiviErreursSimule::evenements()));
+        echo "\n", json_encode(array_map(static fn (Event $evenement): string => $evenement->getContexts()['erreur']['message'], SuiviErreursSimule::evenements()));
     }));
     ini_set('memory_limit', (string) (memory_get_usage(true) + 32 * 1024 * 1024));
     str_repeat('a', 64 * 1024 * 1024);

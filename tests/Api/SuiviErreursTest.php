@@ -20,6 +20,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Sentry\ClientBuilder;
 use Sentry\Event;
+use Sentry\ExceptionDataBag;
 use Sentry\Integration\IntegrationRegistry;
 use Sentry\SentrySdk;
 use Sentry\SentryBundle\Sentry;
@@ -81,6 +82,7 @@ final class SuiviErreursTest extends ApiTestCase
         $this->assertSame([], $evenement->getExtra());
         $this->assertSame([], $evenement->getBreadcrumbs());
         foreach ($evenement->getExceptions() as $exception) {
+            $this->assertContains($exception->getValue(), ['', PreparationErreur::ENVOI_ABANDONNE]);
             foreach ($exception->getStacktrace()?->getFrames() ?? [] as $appel) {
                 $this->assertSame([], $appel->getVars());
             }
@@ -96,7 +98,7 @@ final class SuiviErreursTest extends ApiTestCase
         $this->provoquerUneErreur('/users?code=secret');
 
         $evenement = $this->evenement();
-        $this->assertSame('File des mails injoignable', $evenement->getExceptions()[0]->getValue());
+        $this->assertStringContainsString('File des mails injoignable', $evenement->getContexts()['erreur']['message']);
         $this->assertSame('recette', $evenement->getEnvironment());
         $this->assertSame('v0.0.0', $evenement->getRelease());
         $this->assertSame('POST', $evenement->getRequest()['method']);
@@ -225,6 +227,27 @@ final class SuiviErreursTest extends ApiTestCase
         $this->assertRienDeSignale();
     }
 
+    #[TestDox('Le titre d’une erreur, recopié dans le mail d’alerte, n’a que son type ; les messages, causes comprises, sont dans le détail')]
+    public function testMessageHorsDuTitre(): void
+    {
+        $preparer = static function (string $message): Event {
+            $evenement = Event::createEvent();
+            $evenement->setExceptions([
+                new ExceptionDataBag(new \RuntimeException($message)),
+                new ExceptionDataBag(new \LogicException('Cause')),
+            ]);
+
+            return new PreparationErreur(new TokenStorage(), 'http://front.test')($evenement) ?? self::fail('Erreur non envoyée');
+        };
+        $evenement = $preparer('Duplicate entry lecteur@dramatoons.test');
+
+        $this->assertSame(['RuntimeException', 'LogicException'], array_map(static fn (ExceptionDataBag $exception): string => $exception->getType(), $evenement->getExceptions()));
+        $this->assertSame(['', ''], array_map(static fn (ExceptionDataBag $exception): string => $exception->getValue(), $evenement->getExceptions()));
+        $this->assertSame("RuntimeException : Duplicate entry lecteur@dramatoons.test\nLogicException : Cause", $evenement->getContexts()['erreur']['message']);
+        $this->assertSame($evenement->getFingerprint(), $preparer('Duplicate entry lecteur@dramatoons.test')->getFingerprint());
+        $this->assertNotSame($evenement->getFingerprint(), $preparer('Autre panne')->getFingerprint());
+    }
+
     #[TestDox('Un compte connecté illisible n’empêche pas de signaler l’erreur, alors envoyée sans lui')]
     public function testCompteIllisible(): void
     {
@@ -314,7 +337,7 @@ final class SuiviErreursTest extends ApiTestCase
         }
 
         $evenement = $this->evenement();
-        $this->assertStringContainsString('exited with code "1"', $evenement->getExceptions()[0]->getValue());
+        $this->assertStringContainsString('exited with code "1"', $evenement->getContexts()['erreur']['message']);
         $this->assertSansDonneeExclue($evenement);
     }
 

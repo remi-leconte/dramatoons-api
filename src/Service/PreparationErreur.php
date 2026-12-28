@@ -41,6 +41,8 @@ final readonly class PreparationErreur
             foreach ($event->getExceptions() as $exception) {
                 $exception->setValue(self::ENVOI_ABANDONNE);
             }
+        } else {
+            $this->deplacerMessages($event);
         }
 
         $compte = null === $event->getUser() ? $this->compteConnecte() : null;
@@ -62,6 +64,27 @@ final readonly class PreparationErreur
             $contexte['fiche'] = sprintf('%s/admin/users/%d', $this->frontendUrl, $compte->getId());
         }
         $event->setContext('compte', $contexte);
+    }
+
+    /**
+     * GlitchTip fait du message d'une exception le titre du problème, qu'il recopie dans le mail d'alerte : ce message, qui peut
+     * contenir une donnée d'un lecteur, ne se lit que dans le détail.
+     */
+    private function deplacerMessages(Event $event): void
+    {
+        $messages = [];
+        foreach ($event->getExceptions() as $exception) {
+            $messages[] = sprintf('%s : %s', $exception->getType(), $exception->getValue());
+            $exception->setValue('');
+        }
+        if ([] === $messages) {
+            return;
+        }
+
+        $message = implode("\n", $messages);
+        $event->setContext('erreur', ['message' => $message]);
+        // Sans son message, deux erreurs différentes du même type au même endroit feraient un seul problème
+        $event->setFingerprint(['{{ default }}', $message]);
     }
 
     private function compteConnecte(): ?User
