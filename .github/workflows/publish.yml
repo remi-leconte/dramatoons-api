@@ -45,12 +45,17 @@ jobs:
             type=ref,event=branch
             type=sha
 
+      # release/vX.Y.Z donne vX.Y.Z : la version sous laquelle cette image sera livrée
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
+
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/php/Dockerfile
           target: prod
+          build-args: APP_VERSION=${{ steps.version.outputs.version }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

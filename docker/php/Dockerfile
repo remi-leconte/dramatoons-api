@@ -94,6 +94,10 @@ RUN mkdir -p /var/www/html/var /var/www/html/public/upload /var/www/html/config/
 COPY docker/php/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 RUN chmod +x /usr/local/bin/docker-entrypoint
 
+# Version jointe aux erreurs signalées
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 ENTRYPOINT ["docker-entrypoint"]
 
 EXPOSE 9000
