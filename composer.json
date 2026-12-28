@@ -17,6 +17,7 @@
         "lexik/jwt-authentication-bundle": "^3.2",
         "liip/monitor-bundle": "^2.25",
         "nelmio/cors-bundle": "^2.6",
+        "sentry/sentry-symfony": "^6.0",
         "symfony/asset": "8.2.*",
         "symfony/cache": "8.2.*",
         "symfony/console": "8.2.*",

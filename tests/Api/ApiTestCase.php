@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Tests\BaseDesFuitesSimulee;
 use App\Tests\MiseEnFileSimulee;
 use App\Tests\ServeurMailsSimule;
+use App\Tests\SuiviErreursSimule;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Messenger\SendEmailMessage;
@@ -37,6 +38,7 @@ abstract class ApiTestCase extends BaseApiTestCase
         BaseDesFuitesSimulee::reinitialiser();
         ServeurMailsSimule::reinitialiser();
         MiseEnFileSimulee::reinitialiser();
+        SuiviErreursSimule::reinitialiser();
     }
 
     protected function client(?User $utilisateur = null): Client
