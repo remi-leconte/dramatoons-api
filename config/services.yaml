@@ -22,9 +22,16 @@ services:
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
 
+    Sentry\Integration\FatalErrorListenerIntegration: ~
+
+    # Celui du bundle signale une erreur avant que Symfony ait choisi le code de la réponse : les refus (4xx) partiraient aussi.
+    # Le remplacer plutôt que l'éteindre : register_error_listener à false arrêterait aussi le signalement des commandes en échec
+    Sentry\SentryBundle\EventListener\ErrorListener: '@App\EventListener\ErreurServeurListener'
+
 when@test:
     services:
         App\Tests\BaseDesFuitesSimulee: ~
+        App\Tests\SuiviErreursSimule: ~
         App\Tests\ServeurMailsSimule:
             decorates: mailer.transports
             arguments: ['@.inner']
