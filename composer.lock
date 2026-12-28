@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6682d87e437832b8ca40e32259273ada",
+    "content-hash": "14249d6ec8dcc34814f81918474b162f",
     "packages": [
         {
             "name": "api-platform/core",
-            "version": "v5.1.0",
+            "version": "v5.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/api-platform/core.git",
-                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f"
+                "reference": "79b0d20684fdae9a2fecbec60a970b2f6531e74a"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/api-platform/core/zipball/9851ccfefb16b770eab8d480af09499a62a1c91f",
-                "reference": "9851ccfefb16b770eab8d480af09499a62a1c91f",
+                "url": "https://api.github.com/repos/api-platform/core/zipball/79b0d20684fdae9a2fecbec60a970b2f6531e74a",
+                "reference": "79b0d20684fdae9a2fecbec60a970b2f6531e74a",
                 "shasum": ""
             },
             "require": {
@@ -225,10 +225,10 @@
             ],
             "support": {
                 "issues": "https://github.com/api-platform/core/issues",
-                "source": "https://github.com/api-platform/core/tree/v5.1.0"
+                "source": "https://github.com/api-platform/core/tree/v5.1.1"
             },
-            "time": "2026-12-19T08:04:19+00:00",
-            "published-time": "2026-12-19T08:04:38+00:00"
+            "time": "2026-12-28T08:03:29+00:00",
+            "published-time": "2026-12-28T08:03:40+00:00"
         },
         {
             "name": "composer/semver",
