@@ -91,7 +91,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
             processor: UserProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
+                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un, avec ceux de `/users/mot-de-passe-fuite` : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
             )
         ),
         new Delete(
@@ -160,7 +160,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: MotDePasseFuiteProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Nouveau mot de passe imposé à la connexion, quand l\'actuel figure dans une fuite connue.',
-                description: 'Sans session : reçoit `login`, `currentPassword` et `password`. Réponse : 204, sans contenu ; le site se connecte ensuite avec le nouveau mot de passe. Identifiants faux ou compte désactivé : 401 ; nouveau mot de passe refusé ou identique à l\'actuel : 422 ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà).'
+                description: 'Sans session : reçoit `login`, `currentPassword` et `password`. Réponse : 204, sans contenu ; le site se connecte ensuite avec le nouveau mot de passe. Identifiants faux ou compte désactivé : 401 ; nouveau mot de passe refusé ou identique à l\'actuel : 422 ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà). Le changement compte dans la limite de 5 changements du compte par heure, commune avec le profil : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, sans enregistrement ni email.'
             )
         ),
         new Post(
