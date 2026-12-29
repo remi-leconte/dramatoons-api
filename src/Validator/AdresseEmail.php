@@ -6,7 +6,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Constraints\Compound;
 
 /**
- * Règles d'une adresse email saisie (inscription, modification d'un compte, mot de passe oublié).
+ * Règles d'une adresse email reçue par l'API.
  */
 #[\Attribute(\Attribute::TARGET_PROPERTY)]
 final class AdresseEmail extends Compound
