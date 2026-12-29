@@ -17,6 +17,7 @@ use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\AdresseEmail;
 use App\Validator\GroupesValidationCompte;
 use App\Validator\NomUtilisateur;
 use App\Validator\NouveauMotDePasse;
@@ -137,7 +138,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ForgotPasswordProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Demande de réinitialisation de mot de passe.',
-                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Une adresse refusée par la validation (422) ne compte pas. Réponse : 204, sans contenu.'
             )
         ),
         new Post(
@@ -200,7 +201,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     private ?int $id = null;
 
     #[ORM\Column(length: 180, nullable: true, unique: true)]
-    #[Assert\Email(message: "L'adresse email n'est pas valide.")]
+    #[AdresseEmail]
     #[Groups(['user:read:owner', 'user:write'])]
     private ?string $email = null;
 
