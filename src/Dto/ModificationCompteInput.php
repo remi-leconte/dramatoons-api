@@ -4,6 +4,7 @@ namespace App\Dto;
 
 use App\Entity\User;
 use App\Security\HacheurMotDePasse;
+use App\Validator\AdresseEmail;
 use App\Validator\GroupesValidationCompte;
 use App\Validator\MotDePasseActuelExige;
 use App\Validator\NomUtilisateur;
@@ -29,7 +30,7 @@ final class ModificationCompteInput
     public ?string $login;
 
     #[Groups(['user:patch:owner', 'user:patch:admin'])]
-    #[Assert\Email(message: 'L\'adresse email n\'est pas valide.')]
+    #[AdresseEmail]
     public ?string $email {
         set => User::adresseOuNull($value);
     }

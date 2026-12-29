@@ -267,7 +267,7 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         $this->assertEqualsCanonicalizing(['Votre mot de passe a été modifié', 'Votre nom d\'utilisateur a été modifié'], $this->sujetsEnvoyes());
     }
 
-    #[TestDox('Un changement refusé pour une autre raison (mot de passe actuel incorrect, login déjà pris, nouveau mot de passe refusé) ne compte pas dans la limite des changements')]
+    #[TestDox('Un changement refusé pour une autre raison ne compte pas dans la limite des changements')]
     public function testChangementRefuseNeComptePas(): void
     {
         $compte = $this->compte();
@@ -275,6 +275,7 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         for ($i = 1; $i <= 2; ++$i) {
             $this->assertSame(422, $this->modifierSonCompte($compte, ['login' => 'autre', 'currentPassword' => 'faux mot de passe'])->getStatusCode());
             $this->assertSame(422, $this->modifierSonCompte($compte, ['login' => 'pris'])->getStatusCode());
+            $this->assertSame(422, $this->modifierSonCompte($compte, ['email' => 'a..b@exemple.fr'])->getStatusCode());
             $this->assertSame(422, $this->modifierSonCompte($compte, ['plainPassword' => 'court'])->getStatusCode());
         }
 

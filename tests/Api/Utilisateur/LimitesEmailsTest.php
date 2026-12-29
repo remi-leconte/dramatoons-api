@@ -301,6 +301,7 @@ final class LimitesEmailsTest extends ApiTestCase
         for ($i = 1; $i <= 5; ++$i) {
             $this->assertSame(422, $this->inscription(['login' => 'pris'])->getStatusCode());
             $this->assertSame(422, $this->inscription(['login' => 'abc'])->getStatusCode());
+            $this->assertSame(422, $this->inscription(['login' => 'mal-ecrite', 'email' => 'a..b@exemple.fr'])->getStatusCode());
             $this->assertSame(422, $this->inscription(['login' => 'court-'.$i, 'plainPassword' => 'court'])->getStatusCode());
         }
 

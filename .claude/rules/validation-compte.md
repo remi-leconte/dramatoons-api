@@ -3,6 +3,7 @@ paths:
   - "src/Entity/User.php"
   - "src/Validator/**"
   - "src/Dto/ModificationCompteInput.php"
+  - "src/Dto/ForgotPasswordInput.php"
   - "src/Dto/ResetPasswordInput.php"
   - "src/Dto/MotDePasseFuiteInput.php"
   - "src/Dto/SuppressionCompteInput.php"
@@ -14,6 +15,7 @@ paths:
   - "tests/Api/Utilisateur/MotDePasseOublieTest.php"
   - "tests/Api/Utilisateur/AdresseDejaUtiliseeTest.php"
   - "tests/Api/Utilisateur/NomUtilisateurTest.php"
+  - "tests/Api/Utilisateur/AdresseMalEcriteTest.php"
 ---
 # Validation d'un compte
 
@@ -21,3 +23,4 @@ paths:
 - `GroupesValidationCompte` (`GroupSequenceProvider` de `User`, pour l'inscription, et de `ModificationCompteInput`) : `UniqueEntity` sur `email` ne s'applique qu'à `ADMIN_EMAIL_VALIDE`.
 - Avec cette séquence, le groupe en cours n'est plus `Default` mais le nom de la classe validée (`User`, `ModificationCompteInput`). Un validateur qui valide une contrainte dans son contexte (`inContext()`) précise le groupe `'Default'`, comme `MotDePasseActuelExigeValidator` : sans groupe, la contrainte, qui n'a que `Default`, n'est pas validée, sans erreur.
 - Règle du login (`NomUtilisateur`, sur `User` et `ModificationCompteInput`) : `User::DELETED_USER_LOGIN` ne la suit pas. `app:create-deleted-user` l'enregistre sans validation ; un `PATCH` de ce compte est refusé (422 sur `login`), limite acceptée de workspace#214.
+- Règle de l'adresse email (`AdresseEmail`) : sur chaque adresse reçue par l'API, jamais la contrainte `Email` de Symfony seule (raison dans `AdresseEmail`). `app:create-admin` enregistre la sienne sans validation. Une adresse en attente posée par cette commande, ou enregistrée avant workspace#281, peut donc ne pas suivre la règle : redemander son lien répond 500, et le compte en sort en enregistrant une autre adresse ou en annulant celle en attente.
