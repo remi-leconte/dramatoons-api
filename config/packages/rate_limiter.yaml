@@ -41,8 +41,8 @@ framework:
             limit: 1
             rate: { interval: '15 minutes' }
             cache_pool: cache.limiteur_mot_de_passe_oublie
-        # Changements de mot de passe, de login ou d'email qu'un compte fait sur lui-même : limite le changement, pas
-        # son alerte, qui part toujours
+        # Changements de mot de passe, de login ou d'email qu'un compte fait sur lui-même, changement imposé d'un mot de
+        # passe fuité compris : limite le changement, pas son alerte, qui part toujours
         modifications_compte:
             policy: sliding_window
             limit: 5

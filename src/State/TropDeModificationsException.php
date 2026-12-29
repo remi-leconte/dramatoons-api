@@ -7,7 +7,7 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimit;
 
 /**
- * Le profil reçoit aussi un 429 pour le mot de passe actuel : ce `type` (RFC 9457) lui dit lequel afficher.
+ * Le site reçoit aussi un 429 pour trop d'essais du mot de passe actuel : ce `type` (RFC 9457) lui dit lequel afficher.
  */
 final class TropDeModificationsException extends TooManyRequestsHttpException implements ProblemExceptionInterface
 {

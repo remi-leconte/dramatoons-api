@@ -18,6 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Security\Http\SecurityRequestAttributes;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -38,6 +39,7 @@ final class MotDePasseFuiteProcessor implements ProcessorInterface
         private readonly CoupureSessions $coupureSessions,
         #[Autowire(service: 'app.limiteur_connexion')]
         private readonly LimiteurConnexion $limiteurConnexion,
+        private readonly RateLimiterFactoryInterface $modificationsCompteLimiter,
         private readonly RequestStack $requestStack,
         private readonly UserMailer $userMailer,
     ) {}
@@ -66,6 +68,13 @@ final class MotDePasseFuiteProcessor implements ProcessorInterface
             throw new ValidationException(new ConstraintViolationList([
                 new ConstraintViolation('Choisissez un mot de passe différent de l\'actuel.', null, [], $data, 'password', $data->password),
             ]));
+        }
+
+        $modifications = $this->modificationsCompteLimiter->create((string) $user->getId())->consume();
+        if (!$modifications->isAccepted()) {
+            // Le mot de passe actuel est juste : insister après ce refus ne doit pas bloquer la connexion
+            $this->limiteurConnexion->reset($requete);
+            throw new TropDeModificationsException($modifications);
         }
 
         $user->setPassword($this->passwordHasher->hashPassword($user, (string) $data->password));
