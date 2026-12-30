@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       mariadb:
-        image: mariadb:12.3.2-noble
+        image: mariadb:12.3.4-noble
         env:
           MARIADB_ROOT_PASSWORD: root
         ports:
@@ -53,11 +53,11 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:8.10.0-alpine3.23
+        image: redis:8.10.5-alpine3.23
         ports:
           - 6379:6379
     env:
-      DATABASE_URL: mysql://root:root@127.0.0.1:3306/dramatoons?serverVersion=12.3.2-MariaDB&charset=utf8mb4
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/dramatoons?serverVersion=12.3.4-MariaDB&charset=utf8mb4
       REDIS_URL: redis://127.0.0.1:6379
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

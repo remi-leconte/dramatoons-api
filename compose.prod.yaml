@@ -8,7 +8,7 @@ services:
       APP_ENV: prod
       APP_DEBUG: "0"
       APP_SECRET: ${APP_SECRET:?}
-      DATABASE_URL: mysql://${MARIADB_USER:?}:${MARIADB_PASSWORD:?}@mariadb:3306/${MARIADB_DATABASE:?}?serverVersion=12.3.2-MariaDB&charset=utf8mb4
+      DATABASE_URL: mysql://${MARIADB_USER:?}:${MARIADB_PASSWORD:?}@mariadb:3306/${MARIADB_DATABASE:?}?serverVersion=12.3.4-MariaDB&charset=utf8mb4
       DEFAULT_URI: ${DEFAULT_URI:?}
       FRONTEND_URL: ${FRONTEND_URL:?}
       CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?}

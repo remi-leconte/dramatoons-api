@@ -36,7 +36,7 @@ services:
       - api_internal_network
 
   nginx:
-    image: nginx:1.31.3-alpine3.24
+    image: nginx:1.31.11-alpine3.24
     restart: unless-stopped
     depends_on:
       - php
@@ -45,13 +45,13 @@ services:
       - global_proxy_network
 
   redis:
-    image: redis:8.10.0-alpine3.23
+    image: redis:8.10.5-alpine3.23
     restart: unless-stopped
     networks:
       - api_internal_network
 
   mariadb:
-    image: mariadb:12.3.2-noble
+    image: mariadb:12.3.4-noble
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:-!ChangeMe!}
