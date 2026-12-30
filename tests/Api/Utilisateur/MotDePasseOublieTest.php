@@ -136,7 +136,7 @@ final class MotDePasseOublieTest extends ApiTestCase
         }
     }
 
-    #[TestDox('Vérifier un lien inconnu est refusé : 400, et 422 sur token sans jeton')]
+    #[TestDox('Vérifier un lien inconnu est refusé : 400 ; sans jeton (absent ou vide) : 422 sur token')]
     public function testVerificationDUnLienInconnuOuSansJeton(): void
     {
         foreach (['inconnu', str_repeat('a', 40)] as $jeton) {
