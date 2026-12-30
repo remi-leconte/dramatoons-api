@@ -5,6 +5,7 @@ paths:
   - "src/Scheduler/**"
   - "src/Entity/ResetPasswordRequest.php"
   - "src/State/ForgotPasswordProcessor.php"
+  - "src/State/LienMotDePasseProcessor.php"
   - "src/State/ResetPasswordProcessor.php"
   - "src/State/AnnulationAdresseProcessor.php"
   - "src/State/ResendVerificationProcessor.php"
