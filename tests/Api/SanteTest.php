@@ -66,7 +66,7 @@ final class SanteTest extends ApiTestCase
      */
     public static function pannes(): iterable
     {
-        yield 'base' => ['DATABASE_URL', 'mysql://essai:essai@'.self::INJOIGNABLE.'/essai?serverVersion=12.3.2-MariaDB'];
+        yield 'base' => ['DATABASE_URL', 'mysql://essai:essai@'.self::INJOIGNABLE.'/essai?serverVersion=12.3.4-MariaDB'];
         yield 'Redis' => ['REDIS_URL', 'redis://'.self::INJOIGNABLE];
     }
 

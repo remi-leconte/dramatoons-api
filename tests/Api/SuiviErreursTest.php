@@ -271,7 +271,7 @@ final class SuiviErreursTest extends ApiTestCase
         $reglages = [$_ENV['DATABASE_URL'] ?? null, $_SERVER['DATABASE_URL'] ?? null];
         // Sinon DAMA rendrait la connexion déjà ouverte, et la base ne serait jamais injoignable
         StaticDriver::setKeepStaticConnections(false);
-        $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'mysql://essai:essai@127.0.0.1:1/essai?serverVersion=12.3.2-MariaDB';
+        $_ENV['DATABASE_URL'] = $_SERVER['DATABASE_URL'] = 'mysql://essai:essai@127.0.0.1:1/essai?serverVersion=12.3.4-MariaDB';
         try {
             $code = $site->request('GET', '/me')->getStatusCode();
         } finally {
