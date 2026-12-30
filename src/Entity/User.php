@@ -4,12 +4,14 @@
 namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
+use App\Dto\LienMotDePasseInput;
 use App\Dto\ModificationCompteInput;
 use App\Dto\MotDePasseFuiteInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
 use App\State\AnnulationAdresseProcessor;
 use App\State\ForgotPasswordProcessor;
+use App\State\LienMotDePasseProcessor;
 use App\State\MotDePasseFuiteProcessor;
 use App\State\ResendVerificationProcessor;
 use App\State\ResetPasswordProcessor;
@@ -17,6 +19,7 @@ use App\State\SuppressionCompteProcessor;
 use App\State\UserDeleteProcessor;
 use App\State\UserVerificationProcessor;
 use App\State\UserProcessor;
+use App\Validator\AdresseEmail;
 use App\Validator\GroupesValidationCompte;
 use App\Validator\NomUtilisateur;
 use App\Validator\NouveauMotDePasse;
@@ -90,7 +93,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
             processor: UserProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
+                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un, avec ceux de `/users/mot-de-passe-fuite` : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
             )
         ),
         new Delete(
@@ -137,7 +140,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: ForgotPasswordProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Demande de réinitialisation de mot de passe.',
-                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Réponse : 204, sans contenu.'
+                description: 'Reçoit l\'e-mail du front, cherche l\'utilisateur, génère un token et envoie l\'e-mail de récupération. Une seule demande toutes les 20 minutes par compte : au-delà, même réponse, sans e-mail. Au plus une demande d\'un coup pour tout le site, puis une toutes les 15 minutes, adresses sans compte comprises : au-delà, 429 avec `Retry-After`, sans e-mail. Une adresse refusée par la validation (422) ne compte pas. Réponse : 204, sans contenu.'
             )
         ),
         new Post(
@@ -152,6 +155,17 @@ use Symfony\Component\Security\Core\User\UserInterface;
             )
         ),
         new Post(
+            uriTemplate: '/users/reset-password/verification',
+            input: LienMotDePasseInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:lien_mot_de_passe']],
+            processor: LienMotDePasseProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Vérifie un lien de mot de passe oublié, sans l\'utiliser.',
+                description: 'Reçoit le token du lien. Réponse : 204, sans contenu, si le lien est valable ; 400 sinon, qu\'il ait expiré ou qu\'il soit inconnu.'
+            )
+        ),
+        new Post(
             uriTemplate: '/users/mot-de-passe-fuite',
             input: MotDePasseFuiteInput::class,
             output: false,
@@ -159,7 +173,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: MotDePasseFuiteProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Nouveau mot de passe imposé à la connexion, quand l\'actuel figure dans une fuite connue.',
-                description: 'Sans session : reçoit `login`, `currentPassword` et `password`. Réponse : 204, sans contenu ; le site se connecte ensuite avec le nouveau mot de passe. Identifiants faux ou compte désactivé : 401 ; nouveau mot de passe refusé ou identique à l\'actuel : 422 ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà).'
+                description: 'Sans session : reçoit `login`, `currentPassword` et `password`. Réponse : 204, sans contenu ; le site se connecte ensuite avec le nouveau mot de passe. Identifiants faux ou compte désactivé : 401 ; nouveau mot de passe refusé ou identique à l\'actuel : 422 ; chaque essai compte dans la limite des tentatives de connexion (429 au-delà). Le changement compte dans la limite de 5 changements du compte par heure, commune avec le profil : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, sans enregistrement ni email.'
             )
         ),
         new Post(
@@ -183,7 +197,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             processor: UserVerificationProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide l\'email d\'un utilisateur via le lien signé reçu par mail',
-                description: 'Reçoit, en paramètres de l\'URL, ceux du lien du mail (_expiration, expires, id, signature, token), sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
+                description: 'Reçoit les paramètres du lien du mail (_expiration, expires, id, signature, token), dans un corps JSON, ou dans l\'URL sans corps. Réponse : 204, sans contenu. Le lien d\'une adresse en attente en fait l\'email du compte. Erreurs : 404 si le lien est invalide ou ne correspond plus à l\'adresse à valider du compte (compte sans adresse compris), 400 s\'il a expiré, 409 si l\'adresse en attente est déjà celle d\'un autre compte.'
             )
         )
     ]
@@ -200,7 +214,7 @@ final class User implements UserInterface, PasswordAuthenticatedUserInterface, E
     private ?int $id = null;
 
     #[ORM\Column(length: 180, nullable: true, unique: true)]
-    #[Assert\Email(message: "L'adresse email n'est pas valide.")]
+    #[AdresseEmail]
     #[Groups(['user:read:owner', 'user:write'])]
     private ?string $email = null;
 

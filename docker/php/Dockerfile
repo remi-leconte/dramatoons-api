@@ -80,6 +80,12 @@ RUN { \
     echo 'opcache.jit_buffer_size=128M'; \
     } > /usr/local/etc/php/conf.d/opcache-recommended.ini
 
+# L'image officielle note chaque appel, toujours « /index.php » : les accès sont notés par le proxy
+RUN { \
+    echo '[www]'; \
+    echo 'access.log = /dev/null'; \
+    } > /usr/local/etc/php-fpm.d/zz-journal-acces.conf
+
 COPY --from=builder /var/www/html /var/www/html
 
 RUN mkdir -p /var/www/html/var /var/www/html/public/upload /var/www/html/config/jwt \
@@ -87,6 +93,10 @@ RUN mkdir -p /var/www/html/var /var/www/html/public/upload /var/www/html/config/
 
 COPY docker/php/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 RUN chmod +x /usr/local/bin/docker-entrypoint
+
+# Version jointe aux erreurs signalées
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
 
 ENTRYPOINT ["docker-entrypoint"]
 

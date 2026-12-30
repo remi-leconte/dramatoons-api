@@ -2366,6 +2366,252 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         },
  *     }>,
  * }
+ * @psalm-type LiipMonitorConfig = array{
+ *     enable_controller?: bool|Param, // Default: false
+ *     view_template?: scalar|Param|null, // Default: null
+ *     failure_status_code?: int|Param, // Default: 502
+ *     mailer?: bool|array{
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         recipient?: Param|string|list<scalar|Param|null>,
+ *         sender?: scalar|Param|null,
+ *         subject?: scalar|Param|null,
+ *         send_on_warning?: bool|Param, // Default: true
+ *     },
+ *     default_group?: scalar|Param|null, // Default: "default"
+ *     checks?: array{
+ *         groups?: array<array{ // Default: []
+ *             php_extensions?: list<scalar|Param|null>,
+ *             php_flags?: array<scalar|Param|null>,
+ *             php_version?: array<scalar|Param|null>,
+ *             process_running?: mixed, // Process name/pid or an array of process names/pids
+ *             readable_directory?: list<scalar|Param|null>,
+ *             writable_directory?: list<scalar|Param|null>,
+ *             class_exists?: list<scalar|Param|null>,
+ *             cpu_performance?: scalar|Param|null, // Benchmark CPU performance and return failure if it is below the given ratio
+ *             disk_usage?: array{ // Checks to see if the disk usage is below warning/critical percent thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *                 path?: scalar|Param|null, // Default: "%kernel.cache_dir%"
+ *             },
+ *             symfony_requirements?: array{ // Checks Symfony2 requirements file
+ *                 file?: scalar|Param|null, // Default: "%kernel.root_dir%/SymfonyRequirements.php"
+ *             },
+ *             opcache_memory?: array{ // Checks to see if the OpCache memory usage is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             apc_memory?: array{ // Checks to see if the APC memory usage is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             apc_fragmentation?: array{ // Checks to see if the APC fragmentation is below warning/critical thresholds
+ *                 warning?: int|Param, // Default: 70
+ *                 critical?: int|Param, // Default: 90
+ *             },
+ *             doctrine_dbal?: mixed, // Connection name or an array of connection names // Default: null
+ *             doctrine_mongodb?: mixed, // Connection name or an array of connection names // Default: null
+ *             doctrine_migrations?: Param|string|array<Param|string|array{ // Default: []
+ *                 configuration_file?: scalar|Param|null, // Absolute path to doctrine migrations configuration
+ *                 connection?: scalar|Param|null, // Connection name from doctrine DBAL configuration
+ *             }>,
+ *             memcache?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 11211
+ *             }>,
+ *             memcached?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 11211
+ *             }>,
+ *             redis?: Param|string|array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 6379
+ *                 password?: scalar|Param|null, // Default: null
+ *                 dsn?: scalar|Param|null, // Default: null
+ *             }>,
+ *             http_service?: array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 80
+ *                 path?: scalar|Param|null, // Default: "/"
+ *                 status_code?: int|Param, // Default: 200
+ *                 content?: scalar|Param|null, // Default: null
+ *             }>,
+ *             guzzle_http_service?: array<array{ // Default: []
+ *                 url?: scalar|Param|null, // Default: "localhost"
+ *                 headers?: mixed, // Default: []
+ *                 options?: mixed, // Default: []
+ *                 status_code?: int|Param, // Default: 200
+ *                 content?: scalar|Param|null, // Default: null
+ *                 method?: scalar|Param|null, // Default: "GET"
+ *                 body?: scalar|Param|null, // Default: null
+ *             }>,
+ *             rabbit_mq?: Param|string|array<array{ // Default: []
+ *                 host?: scalar|Param|null, // Default: "localhost"
+ *                 port?: int|Param, // Default: 5672
+ *                 user?: scalar|Param|null, // Default: "guest"
+ *                 password?: scalar|Param|null, // Default: "guest"
+ *                 vhost?: scalar|Param|null, // Default: "/"
+ *                 dsn?: scalar|Param|null, // Default: null
+ *             }>,
+ *             symfony_version?: bool|Param, // Checks the version of this app against the latest stable release
+ *             custom_error_pages?: array{ // Checks if error pages have been customized for given error codes
+ *                 error_codes?: list<scalar|Param|null>,
+ *                 path?: scalar|Param|null, // The directory where your custom error page twig templates are located. Keep as "%kernel.project_dir%" to use default location. // Default: "%kernel.project_dir%"
+ *                 controller?: scalar|Param|null, // Deprecated: The custom error page controller option is no longer used; the corresponding config parameter was deprecated in 2.13 and will be dropped in 3.0. // Default: null
+ *             },
+ *             security_advisory?: array{ // Checks installed composer dependencies against the Security Advisory database
+ *                 lock_file?: scalar|Param|null, // Default: "%kernel.project_dir%/composer.lock"
+ *             },
+ *             stream_wrapper_exists?: list<scalar|Param|null>,
+ *             file_ini?: list<scalar|Param|null>,
+ *             file_json?: list<scalar|Param|null>,
+ *             file_xml?: list<scalar|Param|null>,
+ *             file_yaml?: list<scalar|Param|null>,
+ *             pdo_connections?: array<array{ // Default: []
+ *                 dsn?: scalar|Param|null, // Default: null
+ *                 username?: scalar|Param|null, // Default: null
+ *                 password?: scalar|Param|null, // Default: null
+ *                 timeout?: int|Param, // Default: 1
+ *             }>,
+ *             messenger_transports?: array<array{ // Default: []
+ *                 critical_threshold?: int|Param,
+ *                 warning_threshold?: int|Param|null, // Default: null
+ *                 service?: scalar|Param|null, // Default: null
+ *             }>,
+ *             expressions?: array<array{ // Default: []
+ *                 label?: scalar|Param|null,
+ *                 warning_expression?: scalar|Param|null, // Default: null
+ *                 critical_expression?: scalar|Param|null, // Default: null
+ *                 warning_message?: scalar|Param|null, // Default: null
+ *                 critical_message?: scalar|Param|null, // Default: null
+ *             }>,
+ *         }>,
+ *     },
+ *     ...<string, mixed>
+ * }
+ * @psalm-type SentryConfig = array{
+ *     dsn?: scalar|Param|null, // If this value is not provided, the SDK will try to read it from the SENTRY_DSN environment variable. If that variable also does not exist, the SDK will not send any events.
+ *     register_error_listener?: bool|Param, // Default: true
+ *     register_error_handler?: bool|Param, // Default: true
+ *     register_monolog_handler?: bool|Param, // EXPERIMENT: automatically push a Sentry handler onto every Monolog channel (requires MonologBundle). // Default: false
+ *     options?: array{
+ *         integrations?: mixed, // Default: []
+ *         default_integrations?: bool|Param,
+ *         prefixes?: list<scalar|Param|null>,
+ *         sample_rate?: float|Param, // The sampling factor to apply to events. A value of 0 will deny sending any event, and a value of 1 will send all events.
+ *         traces_sample_rate?: float|Param, // The sampling factor to apply to transactions. A value of 0 will deny sending any transaction, and a value of 1 will send all transactions. A value of null disables tracing unless "traces_sampler" is set.
+ *         traces_sampler?: scalar|Param|null,
+ *         profiles_sample_rate?: float|Param, // The sampling factor to apply to profiles. A value of 0 will deny sending any profiles, and a value of 1 will send all profiles. Profiles are sampled in relation to traces_sample_rate
+ *         profiles_sampler?: scalar|Param|null,
+ *         profile_session_sample_rate?: float|Param, // The sampling factor to apply to continuous profiling sessions. A value of 0 disables continuous profiling, and a value of 1 profiles every session.
+ *         profile_lifecycle?: "manual"|"trace"|Param, // Whether the continuous profiler is started and stopped manually ("manual") or runs while a sampled transaction is active ("trace").
+ *         profiler_factory?: scalar|Param|null,
+ *         log_flush_threshold?: mixed, // Default: null
+ *         metric_flush_threshold?: mixed, // Default: null
+ *         attach_stacktrace?: bool|Param,
+ *         environment?: scalar|Param|null, // Default: "%kernel.environment%"
+ *         logger?: scalar|Param|null, // The service ID of the PSR-3 logger used to log messages coming from the SDK client. Be aware that setting the same logger of the application may create a circular loop when an event fails to be sent.
+ *         spotlight?: scalar|Param|null, // Whether to send the events to Spotlight, or the URL of the Spotlight sidecar to send them to.
+ *         release?: scalar|Param|null, // Default: "%env(default::SENTRY_RELEASE)%"
+ *         org_id?: int|Param,
+ *         server_name?: scalar|Param|null,
+ *         ignore_exceptions?: list<scalar|Param|null>,
+ *         ignore_transactions?: list<scalar|Param|null>,
+ *         trace_ignore_status_codes?: list<mixed>,
+ *         before_send?: scalar|Param|null,
+ *         before_send_transaction?: scalar|Param|null,
+ *         before_send_check_in?: scalar|Param|null,
+ *         before_send_log?: scalar|Param|null,
+ *         before_send_metric?: scalar|Param|null,
+ *         trace_propagation_targets?: mixed,
+ *         strict_trace_continuation?: bool|Param,
+ *         tags?: array<scalar|Param|null>,
+ *         error_types?: scalar|Param|null,
+ *         max_breadcrumbs?: int|Param,
+ *         max_breadth?: mixed,
+ *         max_value_length?: mixed, // The maximum length of serialized string values in characters. Set a positive integer or null for no limit.
+ *         send_client_reports?: bool|Param,
+ *         before_breadcrumb?: mixed,
+ *         in_app_exclude?: list<scalar|Param|null>,
+ *         in_app_include?: list<scalar|Param|null>,
+ *         data_collection?: array{ // Configures the data that is collected automatically. An empty array or null applies the default of every option, null does so even if an earlier config file set some of them.
+ *             user_info?: bool|Param,
+ *             cookies?: array{
+ *                 mode?: "off"|"denyList"|"allowList"|Param,
+ *                 terms?: list<scalar|Param|null>,
+ *             },
+ *             http_headers?: array{
+ *                 request?: array{
+ *                     mode?: "off"|"denyList"|"allowList"|Param,
+ *                     terms?: list<scalar|Param|null>,
+ *                 },
+ *                 response?: array{
+ *                     mode?: "off"|"denyList"|"allowList"|Param,
+ *                     terms?: list<scalar|Param|null>,
+ *                 },
+ *                 ...<string, mixed>
+ *             },
+ *             http_bodies?: list<"incomingRequest"|"outgoingRequest"|"incomingResponse"|"outgoingResponse"|Param>,
+ *             url_query_params?: array{
+ *                 mode?: "off"|"denyList"|"allowList"|Param,
+ *                 terms?: list<scalar|Param|null>,
+ *             },
+ *             gen_ai?: array{
+ *                 inputs?: bool|Param,
+ *                 outputs?: bool|Param,
+ *             },
+ *             database_query_data?: bool|Param,
+ *             queues?: bool|Param,
+ *             stack_frame_variables?: bool|array{
+ *                 mode?: "off"|"denyList"|"allowList"|Param,
+ *                 terms?: list<scalar|Param|null>,
+ *             },
+ *             frame_context_lines?: int|Param,
+ *             ...<string, mixed>
+ *         },
+ *         transport?: scalar|Param|null,
+ *         http_client?: scalar|Param|null,
+ *         http_proxy?: scalar|Param|null,
+ *         http_proxy_authentication?: scalar|Param|null,
+ *         http_connect_timeout?: float|Param, // The maximum number of seconds to wait while trying to connect to a server. It works only when using the default transport.
+ *         http_timeout?: float|Param, // The maximum execution time for the request+response as a whole. It works only when using the default transport.
+ *         http_ssl_verify_peer?: bool|Param,
+ *         http_ssl_native_ca?: bool|Param,
+ *         http_compression?: bool|Param,
+ *         http_enable_curl_share_handle?: bool|Param,
+ *         capture_silenced_errors?: bool|Param,
+ *         max_request_body_size?: "never"|"small"|"medium"|"always"|Param,
+ *         class_serializers?: array<scalar|Param|null>,
+ *     },
+ *     messenger?: bool|array{
+ *         enabled?: bool|Param, // Resolved at compile time // Default: true
+ *         capture_soft_fails?: bool|Param, // Default: true
+ *         isolate_context_by_message?: bool|Param, // Default: true
+ *     },
+ *     scheduler?: bool|array{ // Sends cron check-ins for every recurring message of the Symfony Scheduler.
+ *         enabled?: bool|Param, // Resolved at compile time // Default: false
+ *         excluded_messages?: list<scalar|Param|null>,
+ *     },
+ *     tracing?: bool|array{
+ *         enabled?: bool|Param, // Default: true
+ *         dbal?: bool|array{
+ *             enabled?: bool|Param, // Resolved at compile time // Default: true
+ *             ignore_prepare_spans?: bool|Param, // Default: false
+ *             connections?: list<scalar|Param|null>,
+ *         },
+ *         twig?: bool|array{
+ *             enabled?: bool|Param, // Resolved at compile time // Default: true
+ *         },
+ *         cache?: bool|array{
+ *             enabled?: bool|Param, // Resolved at compile time // Default: true
+ *         },
+ *         http_client?: bool|array{
+ *             enabled?: bool|Param, // Resolved at compile time // Default: true
+ *         },
+ *         console?: array{
+ *             excluded_commands?: list<scalar|Param|null>,
+ *         },
+ *     },
+ * }
  * @psalm-type ConfigType = array{
  *     imports?: ImportsConfig,
  *     parameters?: ParametersConfig,
@@ -2399,6 +2645,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *     symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *     symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *     monolog?: MonologConfig,
+ *     liip_monitor?: LiipMonitorConfig,
+ *     sentry?: SentryConfig,
  *     "when@dev"?: array{
  *         imports?: ImportsConfig,
  *         parameters?: ParametersConfig,
@@ -2435,6 +2683,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
+ *         sentry?: SentryConfig,
  *     },
  *     "when@prod"?: array{
  *         imports?: ImportsConfig,
@@ -2469,6 +2719,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
+ *         sentry?: SentryConfig,
  *     },
  *     "when@test"?: array{
  *         imports?: ImportsConfig,
@@ -2506,6 +2758,8 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         symfonycasts_reset_password?: SymfonycastsResetPasswordConfig,
  *         symfonycasts_verify_email?: SymfonycastsVerifyEmailConfig,
  *         monolog?: MonologConfig,
+ *         liip_monitor?: LiipMonitorConfig,
+ *         sentry?: SentryConfig,
  *     },
  *     ...<string, ExtensionType|array{ // extra keys must follow the when@%env% pattern or match an extension alias
  *         imports?: ImportsConfig,

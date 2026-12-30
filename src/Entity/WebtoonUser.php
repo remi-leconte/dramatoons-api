@@ -63,6 +63,8 @@ use Symfony\Component\Validator\Constraints as Assert;
             securityMessage: "Ce suivi ne vous appartient pas."
         ),
     ],
+    // Sinon un chapitre à virgule répond 400, comme une demande mal construite, au lieu de 422 avec sa violation
+    collectDenormalizationErrors: true,
     normalizationContext: ['groups' => ['webtoon_user:read', 'webtoon:read'], 'skip_null_values' => false]
 )]
 final class WebtoonUser

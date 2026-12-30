@@ -19,6 +19,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class LimitesAutresEmailsTest extends ApiTestCase
 {
     private const MOT_DE_PASSE = 'mon secret de lecture';
+    private const IMPOSE = 'une phrase imposée à la connexion';
     private const TROP_DE_DEMANDES = 'Trop de demandes en ce moment. Réessayez plus tard.';
     private const TROP_DE_MODIFICATIONS = 'Trop de modifications de votre compte. Réessayez plus tard.';
 
@@ -38,6 +39,24 @@ final class LimitesAutresEmailsTest extends ApiTestCase
     private function modifierSonCompte(User $compte, array $donnees): ResponseInterface
     {
         return $this->patch($compte, '/users/'.$compte->getId(), $donnees + ['currentPassword' => self::MOT_DE_PASSE]);
+    }
+
+    private function changementImpose(string $login, string $actuel, string $nouveau): ResponseInterface
+    {
+        return $this->post(null, '/users/mot-de-passe-fuite', ['login' => $login, 'currentPassword' => $actuel, 'password' => $nouveau]);
+    }
+
+    private function activer(User $compte, bool $actif): void
+    {
+        static::getContainer()->get('doctrine')->getConnection()->update('user', ['publish' => $actif], ['id' => $compte->getId()], ['publish' => 'boolean']);
+    }
+
+    private function cinqChangementsImposes(string $login): void
+    {
+        $phrases = [self::MOT_DE_PASSE, self::IMPOSE];
+        for ($i = 0; $i < 5; ++$i) {
+            $this->assertSame(204, $this->changementImpose($login, $phrases[$i % 2], $phrases[($i + 1) % 2])->getStatusCode(), 'Changement n° '.($i + 1));
+        }
     }
 
     /**
@@ -267,7 +286,7 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         $this->assertEqualsCanonicalizing(['Votre mot de passe a été modifié', 'Votre nom d\'utilisateur a été modifié'], $this->sujetsEnvoyes());
     }
 
-    #[TestDox('Un changement refusé pour une autre raison (mot de passe actuel incorrect, login déjà pris, nouveau mot de passe refusé) ne compte pas dans la limite des changements')]
+    #[TestDox('Un changement refusé pour une autre raison ne compte pas dans la limite des changements')]
     public function testChangementRefuseNeComptePas(): void
     {
         $compte = $this->compte();
@@ -275,6 +294,7 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         for ($i = 1; $i <= 2; ++$i) {
             $this->assertSame(422, $this->modifierSonCompte($compte, ['login' => 'autre', 'currentPassword' => 'faux mot de passe'])->getStatusCode());
             $this->assertSame(422, $this->modifierSonCompte($compte, ['login' => 'pris'])->getStatusCode());
+            $this->assertSame(422, $this->modifierSonCompte($compte, ['email' => 'a..b@exemple.fr'])->getStatusCode());
             $this->assertSame(422, $this->modifierSonCompte($compte, ['plainPassword' => 'court'])->getStatusCode());
         }
 
@@ -302,8 +322,8 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         $this->assertSame(200, $this->modifierSonCompte($compte, ['login' => 'par-lui-meme'])->getStatusCode());
     }
 
-    #[TestDox('Après 5 changements dans l’heure, un nouveau mot de passe choisi par le lien de mot de passe oublié ou lors du changement imposé d’un mot de passe fuité est accepté, avec son alerte')]
-    public function testNouveauxMotsDePasseHorsDuProfil(): void
+    #[TestDox('Après 5 changements dans l’heure, un nouveau mot de passe choisi par le lien de mot de passe oublié est accepté, avec son alerte')]
+    public function testLienDeMotDePasseOublieNonLimite(): void
     {
         $compte = $this->compte();
         for ($i = 1; $i <= 5; ++$i) {
@@ -315,9 +335,88 @@ final class LimitesAutresEmailsTest extends ApiTestCase
         $jeton = $this->jetonDuMail('/reset-password', 'lecteur@dramatoons.test');
         $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'une phrase choisie par le lien'])->getStatusCode());
         $this->assertSame(['Votre mot de passe a été modifié'], $this->sujetsEnvoyes());
+    }
 
-        $this->assertSame(204, $this->post(null, '/users/mot-de-passe-fuite', ['login' => 'lecteur-5', 'currentPassword' => 'une phrase choisie par le lien', 'password' => 'une phrase imposée à la connexion'])->getStatusCode());
+    #[TestDox('Un nouveau mot de passe choisi par le lien de mot de passe oublié ne compte pas dans la limite des changements')]
+    public function testLienDeMotDePasseOublieNeComptePas(): void
+    {
+        $this->compte();
+        $this->motDePasseOublie('lecteur@dramatoons.test');
+        $jeton = $this->jetonDuMail('/reset-password', 'lecteur@dramatoons.test');
+        $this->assertSame(204, $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => self::IMPOSE])->getStatusCode());
+        $this->assertSame(204, $this->changementImpose('lecteur', self::IMPOSE, 'une phrase choisie ensuite')->getStatusCode());
+        $this->assertSame(204, $this->changementImpose('lecteur', 'une phrase choisie ensuite', self::MOT_DE_PASSE)->getStatusCode());
+        $this->assertSame(204, $this->changementImpose('lecteur', self::MOT_DE_PASSE, self::IMPOSE)->getStatusCode());
+        $this->assertSame(204, $this->changementImpose('lecteur', self::IMPOSE, self::MOT_DE_PASSE)->getStatusCode());
+        $this->assertSame(204, $this->changementImpose('lecteur', self::MOT_DE_PASSE, self::IMPOSE)->getStatusCode());
+        $this->assertSame(429, $this->changementImpose('lecteur', self::IMPOSE, self::MOT_DE_PASSE)->getStatusCode());
+    }
+
+    #[TestDox('Le changement imposé d’un mot de passe fuité compte avec les changements du profil : après 5 changements dans l’heure, il est refusé, 429 de type « trop-de-modifications » avec l’attente (au plus 1 h), rien n’est enregistré et aucun email ne part')]
+    public function testChangementImposeLimite(): void
+    {
+        $compte = $this->compte();
+        for ($i = 1; $i <= 4; ++$i) {
+            $this->assertSame(200, $this->modifierSonCompte($compte, ['login' => 'lecteur-'.$i])->getStatusCode());
+        }
+        $this->mailsEnvoyes();
+        $this->assertSame(204, $this->changementImpose('lecteur-4', self::MOT_DE_PASSE, self::IMPOSE)->getStatusCode());
         $this->assertSame(['Votre mot de passe a été modifié'], $this->sujetsEnvoyes());
+
+        $this->assertAttente($this->changementImpose('lecteur-4', self::IMPOSE, self::MOT_DE_PASSE), 3600, self::TROP_DE_MODIFICATIONS, TropDeModificationsException::TYPE);
+        $this->assertSame([], $this->mailsEnvoyes());
+        $this->assertSame(200, $this->connexion('lecteur-4', self::IMPOSE)->getStatusCode(), 'Le mot de passe n’a pas changé');
+    }
+
+    #[TestDox('Après 5 changements imposés dans l’heure, un changement depuis le profil est refusé avec le même message')]
+    public function testChangementsImposesComptentPourLeProfil(): void
+    {
+        $compte = $this->compte();
+        $this->cinqChangementsImposes('lecteur');
+        // Le nouveau mot de passe refuse les jetons émis jusqu'à cette seconde comprise
+        sleep(1);
+
+        $refus = $this->patch($compte, '/users/'.$compte->getId(), ['login' => 'autre', 'currentPassword' => self::IMPOSE]);
+        $this->assertAttente($refus, 3600, self::TROP_DE_MODIFICATIONS, TropDeModificationsException::TYPE);
+    }
+
+    #[TestDox('Un changement imposé refusé pour une autre raison (mot de passe actuel faux, compte désactivé, nouveau mot de passe refusé ou identique à l’actuel) ne compte pas dans la limite des changements')]
+    public function testChangementImposeRefuseNeComptePas(): void
+    {
+        $compte = $this->compte();
+        $this->assertSame(401, $this->changementImpose('lecteur', 'faux mot de passe', self::IMPOSE)->getStatusCode());
+        $this->assertSame(422, $this->changementImpose('lecteur', self::MOT_DE_PASSE, 'court')->getStatusCode());
+        $this->assertSame(422, $this->changementImpose('lecteur', self::MOT_DE_PASSE, self::MOT_DE_PASSE)->getStatusCode());
+        $this->activer($compte, false);
+        $this->assertSame(401, $this->changementImpose('lecteur', self::MOT_DE_PASSE, self::IMPOSE)->getStatusCode());
+        $this->activer($compte, true);
+
+        $this->cinqChangementsImposes('lecteur');
+    }
+
+    #[TestDox('Un lecteur qui insiste après le refus des changements garde le même message et peut toujours se connecter : ces refus ne comptent pas comme des échecs de connexion')]
+    public function testInsisterApresLeRefusNeBloquePasLaConnexion(): void
+    {
+        $this->compte();
+        $this->cinqChangementsImposes('lecteur');
+
+        for ($i = 1; $i <= 6; ++$i) {
+            $this->assertAttente($this->changementImpose('lecteur', self::IMPOSE, self::MOT_DE_PASSE), 3600, self::TROP_DE_MODIFICATIONS, TropDeModificationsException::TYPE);
+        }
+        $this->assertSame(200, $this->connexion('lecteur', self::IMPOSE)->getStatusCode());
+    }
+
+    #[Group('time-sensitive')]
+    #[TestDox('Le refus du changement imposé se lève seul à la fin de l’attente annoncée')]
+    public function testRefusDuChangementImposeLeveALaFinDeLAttente(): void
+    {
+        $this->compte();
+        $this->cinqChangementsImposes('lecteur');
+        $refus = $this->changementImpose('lecteur', self::IMPOSE, self::MOT_DE_PASSE);
+        $this->assertSame(429, $refus->getStatusCode());
+
+        ClockMock::sleep((int) $refus->getHeaders(false)['retry-after'][0] + 1);
+        $this->assertSame(204, $this->changementImpose('lecteur', self::IMPOSE, self::MOT_DE_PASSE)->getStatusCode());
     }
 
     #[Group('time-sensitive')]

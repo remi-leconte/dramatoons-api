@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../schema.json
+liip_monitor:
+    # Déclare le contrôleur, pas ses routes : seule celle de config/routes/monitor.yaml existe
+    enable_controller: true
+    failure_status_code: 503
+    checks:
+        doctrine_dbal: default
+        redis:
+            default:
+                dsn: '%env(REDIS_URL)%'

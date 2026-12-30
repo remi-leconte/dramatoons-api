@@ -22,6 +22,9 @@ services:
       INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
       DELETED_USER_PASSWORD: ${DELETED_USER_PASSWORD:-}
+      # Suivi des erreurs : vide, rien n'est envoyé
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      DEPLOY_ENV: ${DEPLOY_ENV:?}
     volumes:
       - uploads_data:/var/www/html/public/upload
       - ./config/jwt:/var/www/html/config/jwt

@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../../vendor/symfony/routing/Loader/schema/routing.schema.json
+# Les autres routes du bundle, publiques elles aussi, donneraient le détail des contrôles et de leurs erreurs
+sante:
+    path: /sante
+    controller: Liip\MonitorBundle\Controller\HealthCheckController::runAllChecksHttpStatusAction
+    methods: [GET]
+    # Le contrôleur lit group et reporters dans l'URL, et une valeur inconnue y provoquerait une erreur 500
+    condition: 'request.query.count() == 0'

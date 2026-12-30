@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../schema.json
+sentry:
+    dsn: '%env(SENTRY_DSN)%'
+    # Les avertissements de PHP ne sont pas des erreurs du site : seules les erreurs fatales sont reprises (integrations)
+    register_error_handler: false
+    messenger:
+        capture_soft_fails: false
+    tracing: false
+    options:
+        environment: '%env(default:kernel.environment:DEPLOY_ENV)%'
+        release: '%env(default::APP_VERSION)%'
+        integrations:
+            - Sentry\Integration\FatalErrorListenerIntegration
+        ignore_exceptions:
+            # La même erreur que celle de FatalErrorListenerIntegration, vue une seconde fois par Symfony
+            - 'Symfony\Component\ErrorHandler\Error\FatalError'
+        before_send: App\Service\PreparationErreur
+        max_breadcrumbs: 0
+        # L'envoi retarde la réponse : un outil injoignable ne doit pas la bloquer
+        http_connect_timeout: 1
+        http_timeout: 2
+        data_collection:
+            user_info: false
+            cookies: { mode: 'off' }
+            http_headers: { mode: 'off' }
+            http_bodies: []
+            url_query_params: { mode: 'off' }
+            gen_ai: { inputs: false, outputs: false }
+            database_query_data: false
+            queues: false
+            stack_frame_variables: false
+
+when@test:
+    sentry:
+        dsn: 'https://cle@erreurs.dramatoons.test/1'
+        options:
+            environment: recette
+            release: v0.0.0
+            transport: App\Tests\SuiviErreursSimule
