@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
-#[TestDox('Mot de passe oublié : lien valable 1 h (POST /users/forgot-password et /users/reset-password)')]
+#[TestDox('Mot de passe oublié : lien valable 1 h (POST /users/forgot-password, /users/reset-password et /users/reset-password/verification)')]
 final class MotDePasseOublieTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -83,6 +83,72 @@ final class MotDePasseOublieTest extends ApiTestCase
 
         $this->connexion($utilisateur->getLogin(), 'ancien');
         $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Vérifier un lien valable répond 204, sans contenu, autant de fois qu’on l’ouvre, et ne l’use pas')]
+    public function testVerificationDUnLienValable(): void
+    {
+        $utilisateur = UserFactory::new()->avecMotDePasse('ancien')->create();
+        $jeton = $this->demanderLien($utilisateur->getEmail());
+
+        foreach (['ouverture', 'rechargement'] as $essai) {
+            $reponse = $this->post(null, '/users/reset-password/verification', ['token' => $jeton]);
+            $this->assertResponseStatusCodeSame(204, $essai);
+            $this->assertSame('', $reponse->getContent());
+        }
+
+        $this->post(null, '/users/reset-password', ['token' => $jeton, 'password' => 'nouveau mot de passe']);
+        $this->assertResponseIsSuccessful();
+        $this->connexion($utilisateur->getLogin(), 'nouveau mot de passe');
+        $this->assertResponseIsSuccessful();
+    }
+
+    #[TestDox('Vérifier un lien expiré est refusé : 400')]
+    public function testVerificationDUnLienExpire(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $horloge = self::mockTime();
+        $jeton = $this->demanderLien($utilisateur->getEmail());
+
+        $horloge->modify('+59 minutes');
+        $this->post(null, '/users/reset-password/verification', ['token' => $jeton]);
+        $this->assertResponseStatusCodeSame(204);
+
+        $horloge->modify('+2 minutes');
+        $this->post(null, '/users/reset-password/verification', ['token' => $jeton]);
+        $this->assertResponseStatusCodeSame(400);
+    }
+
+    #[TestDox('Vérifier un lien déjà utilisé, ou rendu inutilisable par un autre, est refusé : 400')]
+    public function testVerificationDUnLienDejaUtilise(): void
+    {
+        $utilisateur = UserFactory::createOne();
+        $horloge = self::mockTime();
+        $premier = $this->demanderLien($utilisateur->getEmail());
+        $horloge->modify('+20 minutes');
+        $second = $this->demanderLien($utilisateur->getEmail());
+        $this->post(null, '/users/reset-password', ['token' => $second, 'password' => 'nouveau mot de passe']);
+        $this->assertResponseIsSuccessful();
+
+        foreach ([$premier, $second] as $jeton) {
+            $this->post(null, '/users/reset-password/verification', ['token' => $jeton]);
+            $this->assertResponseStatusCodeSame(400);
+        }
+    }
+
+    #[TestDox('Vérifier un lien inconnu est refusé : 400 ; sans jeton (absent ou vide) : 422 sur token')]
+    public function testVerificationDUnLienInconnuOuSansJeton(): void
+    {
+        foreach (['inconnu', str_repeat('a', 40)] as $jeton) {
+            $this->post(null, '/users/reset-password/verification', ['token' => $jeton]);
+            $this->assertResponseStatusCodeSame(400);
+        }
+
+        foreach ([[], ['token' => '']] as $donnees) {
+            $reponse = $this->post(null, '/users/reset-password/verification', $donnees);
+            $this->assertResponseStatusCodeSame(422);
+            $this->assertSame(['token'], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+        }
     }
 
     #[TestDox('Le lien de mot de passe oublié et celui de vérification de l’email sont indépendants')]

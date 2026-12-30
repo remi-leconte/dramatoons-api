@@ -4,12 +4,14 @@
 namespace App\Entity;
 
 use App\Dto\ForgotPasswordInput;
+use App\Dto\LienMotDePasseInput;
 use App\Dto\ModificationCompteInput;
 use App\Dto\MotDePasseFuiteInput;
 use App\Dto\ResetPasswordInput;
 use App\Dto\SuppressionCompteInput;
 use App\State\AnnulationAdresseProcessor;
 use App\State\ForgotPasswordProcessor;
+use App\State\LienMotDePasseProcessor;
 use App\State\MotDePasseFuiteProcessor;
 use App\State\ResendVerificationProcessor;
 use App\State\ResetPasswordProcessor;
@@ -150,6 +152,17 @@ use Symfony\Component\Security\Core\User\UserInterface;
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Valide le changement de mot de passe via le token.',
                 description: 'Reçoit le token et le nouveau mot de passe, vérifie la validité, et met à jour l\'utilisateur. Réponse : 204, sans contenu.'
+            )
+        ),
+        new Post(
+            uriTemplate: '/users/reset-password/verification',
+            input: LienMotDePasseInput::class,
+            output: false,
+            denormalizationContext: ['groups' => ['user:lien_mot_de_passe']],
+            processor: LienMotDePasseProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Vérifie un lien de mot de passe oublié, sans l\'utiliser.',
+                description: 'Reçoit le token du lien. Réponse : 204, sans contenu, si le lien est valable ; 400 sinon, qu\'il ait expiré ou qu\'il soit inconnu.'
             )
         ),
         new Post(
