@@ -51,8 +51,6 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[Assert\GroupSequenceProvider(provider: GroupesValidationCompte::class)]
 #[UniqueEntity(fields: ['email'], message: "Cette adresse email est déjà utilisée.", groups: [GroupesValidationCompte::ADRESSE_UNIQUE])]
 #[UniqueEntity(fields: ['login'], message: "Ce nom d'utilisateur est déjà utilisé.")]
-// Pour la version précédente, dont le renvoi du lien, ouvert aux visiteurs, cherche les comptes par leur adresse en attente
-#[ORM\Index(columns: ['pending_email'])]
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ApiResource(
     paginationClientItemsPerPage: true,
