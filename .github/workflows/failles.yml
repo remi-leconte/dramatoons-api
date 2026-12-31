@@ -33,26 +33,36 @@ jobs:
       - name: composer audit
         shell: bash
         run: |
+          # Une faille étudiée est inscrite dans le composer.json de la version en préparation, avant d'arriver sur main
+          version=$(git ls-remote --heads origin 'refs/heads/release/v*' | sed 's#.*refs/heads/##' | sort -V | tail -n 1) || version=
+          if [[ -z $version ]] || ! git fetch --quiet --depth=1 origin "refs/heads/$version" ||
+            ! git show FETCH_HEAD:composer.json >composer.json; then
+            echo "::warning title=Failles::Vérification impossible (composer.json de la version en préparation illisible)"
+            exit 0
+          fi
           code=0
           composer audit --locked --abandoned=report --format=json >audit.json || code=$?
           if ! jq -e '.advisories' audit.json >/dev/null 2>&1; then
             echo "::warning title=Failles::Vérification impossible (code $code)"
             exit 0
           fi
-          total=$(jq '[.advisories[][]] | length' audit.json)
-          if ((total == 0)); then
-            if ((code != 0)); then
-              echo "::warning title=Failles::Vérification impossible (code $code)"
-              exit 0
-            fi
+          jq '[(.advisories[][] + {etat: "nouvelle"}), (."ignored-advisories"[]?[] + {etat: "étudiée"})]' audit.json >failles.json
+          if ((code != 0)) && jq -e '[.advisories[][]] == []' audit.json >/dev/null; then
+            echo "::warning title=Failles::Vérification impossible (code $code)"
+            exit 0
+          fi
+          if jq -e '. == []' failles.json >/dev/null; then
             echo "::notice title=Failles::0"
             echo "Aucune faille connue." >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           {
-            echo "| Paquet | Gravité | Faille | Lien |"
-            echo "| --- | --- | --- | --- |"
-            jq -r '.advisories[][] | "| \(.packageName) | \(.severity // "inconnue") | \(.title // "sans titre" | gsub("\\s+"; " ") | gsub("\\|"; "\\|")) | \(.link // "") |"' audit.json
+            echo "| État | Paquet | Gravité | Faille | Lien |"
+            echo "| --- | --- | --- | --- | --- |"
+            jq -r '.[] | "| \(.etat) | \(.packageName) | \(.severity // "inconnue") | \(.title // "sans titre" | gsub("\\s+"; " ") | gsub("\\|"; "\\|")) | \(.link // "") |"' failles.json
           } >>"$GITHUB_STEP_SUMMARY"
-          decompte=$(jq -r '[.advisories[][] | .severity // "inconnue"] | group_by(.) | map("\(length) \(.[0])") | join(", ")' audit.json)
-          echo "::warning title=Failles::$total ($decompte)"
+          decompte() {
+            jq -r --arg etat "$1" 'map(select(.etat == $etat) | .severity // "inconnue") | "\(length)" + if length == 0 then ""
+              else " (" + (group_by(.) | map("\(length) \(.[0])") | join(", ")) + ")" end' failles.json
+          }
+          echo "::warning title=Failles::Étudiées : $(decompte étudiée) ; nouvelles : $(decompte nouvelle)"
