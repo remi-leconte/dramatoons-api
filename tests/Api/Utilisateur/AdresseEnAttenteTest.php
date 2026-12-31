@@ -200,7 +200,8 @@ final class AdresseEnAttenteTest extends ApiTestCase
             }
         });
 
-        $reponse = $client->request('POST', '/users/verify?'.$lien);
+        parse_str($lien, $parametres);
+        $reponse = $client->request('POST', '/users/verify', ['json' => $parametres, 'headers' => ['Content-Type' => 'application/ld+json']]);
 
         $this->assertSame(409, $reponse->getStatusCode());
         $this->assertSame(self::ADRESSE_PRISE, $reponse->toArray(false)['detail']);

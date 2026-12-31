@@ -193,13 +193,13 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Jeton du lien `$chemin?token=…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
+     * Jeton du lien `$chemin#token=…` contenu dans le seul mail envoyé par la dernière requête, après avoir vérifié son destinataire.
      */
     protected function jetonDuMail(string $chemin, string $destinataire): string
     {
         $mail = $this->mailEnvoye();
         $this->assertEmailAddressContains($mail, 'To', $destinataire);
-        $this->assertSame(1, preg_match('#'.preg_quote($chemin, '#').'\?token=([0-9A-Za-z]+)#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien '.$chemin);
+        $this->assertSame(1, preg_match('~'.preg_quote($chemin.'#token=', '~').'([0-9A-Za-z]+)~', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien '.$chemin);
 
         return $lien[1];
     }
@@ -219,24 +219,26 @@ abstract class ApiTestCase extends BaseApiTestCase
     }
 
     /**
-     * Paramètres du lien `FRONTEND_URL/verify?…` contenu dans le seul mail envoyé à ce destinataire par la dernière requête.
+     * Paramètres du lien `FRONTEND_URL/verify#…` contenu dans le seul mail envoyé à ce destinataire par la dernière requête.
      */
     protected function lienDeVerification(string $destinataire): string
     {
         $mail = $this->mailA($destinataire);
         // Le lien mène au front, pas à /users/verify de l'API
-        $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '#');
-        $this->assertSame(1, preg_match('#href="'.$front.'/verify\?([^"]+)"#', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien vers /verify du front');
+        $front = preg_quote((string) ($_SERVER['FRONTEND_URL'] ?? $_ENV['FRONTEND_URL']), '~');
+        $this->assertSame(1, preg_match('~href="'.$front.'/verify\#([^"]+)"~', (string) $mail->getHtmlBody(), $lien), 'Le mail ne contient pas de lien vers /verify du front');
 
         return html_entity_decode($lien[1]);
     }
 
     /**
-     * Appel du front à l'ouverture du lien de vérification : POST /users/verify avec les paramètres du lien, sans corps.
+     * Appel du front à l'ouverture du lien de vérification : POST /users/verify avec les paramètres du lien dans le corps.
      */
     protected function verifier(string $parametres): ResponseInterface
     {
-        return $this->client()->request('POST', '/users/verify?'.$parametres);
+        parse_str($parametres, $valeurs);
+
+        return $this->post(null, '/users/verify', $valeurs);
     }
 
     /**

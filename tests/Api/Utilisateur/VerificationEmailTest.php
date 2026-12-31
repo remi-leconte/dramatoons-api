@@ -75,8 +75,8 @@ final class VerificationEmailTest extends ApiTestCase
         $this->assertTrue(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->isVerified());
 
         $this->verifier($lien);
-        $this->assertResponseIsSuccessful();
-        $this->assertTrue(static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->isVerified());
+        $this->assertResponseStatusCodeSame(204);
+        $this->assertSame('nouveau@dramatoons.test', static::getContainer()->get(UserRepository::class)->findOneBy(['login' => 'nouveau'])->getEmail());
     }
 
     #[TestDox('Un lien envoyé avant la mise à jour du bundle, sans _expiration, reste accepté jusqu’à son échéance, puis est refusé : 400')]
@@ -88,29 +88,29 @@ final class VerificationEmailTest extends ApiTestCase
         $valable = UserFactory::new()->emailAValider()->create();
         $expire = UserFactory::new()->emailAValider()->create();
 
-        $this->verifier($this->lienSigne($expire, time() - 60, false));
+        $this->verifierParLUrl($this->lienSigne($expire, time() - 60, false));
         $this->assertResponseStatusCodeSame(400);
         $this->assertFalse($this->utilisateur($expire->getId())->isVerified());
 
         $lien = $this->lienSigne($valable, time() + 1800, false);
         $this->assertStringNotContainsString('_expiration', $lien);
-        $this->verifier($lien);
+        $this->verifierParLUrl($lien);
         $this->assertResponseStatusCodeSame(204);
         $this->assertTrue($this->utilisateur($valable->getId())->isVerified());
     }
 
-    #[TestDox('Un lien expiré est refusé : 400, l’email reste non vérifié')]
+    #[TestDox('Dans l’URL, un lien expiré est refusé : 400, l’email reste non vérifié')]
     public function testLienExpire(): void
     {
         $utilisateur = UserFactory::new()->emailAValider()->create();
 
-        $this->verifier($this->lienSigne($utilisateur, time() - 60));
+        $this->verifierParLUrl($this->lienSigne($utilisateur, time() - 60));
 
         $this->assertResponseStatusCodeSame(400);
         $this->assertFalse($this->utilisateur($utilisateur->getId())->isVerified());
     }
 
-    #[TestDox('Un lien inconnu, incomplet ou modifié (autre compte, échéance repoussée) est refusé : 404, l’email reste non vérifié')]
+    #[TestDox('Dans l’URL, un lien inconnu, incomplet ou modifié (autre compte, échéance repoussée) est refusé : 404, l’email reste non vérifié')]
     public function testLienInvalide(): void
     {
         $utilisateur = UserFactory::new()->emailAValider()->create();
@@ -125,7 +125,7 @@ final class VerificationEmailTest extends ApiTestCase
             'échéance repoussée' => http_build_query(['expires' => $parametres['expires'] + 3600] + $parametres),
         ];
         foreach ($liens as $cas => $lien) {
-            $this->verifier($lien);
+            $this->verifierParLUrl($lien);
             $this->assertResponseStatusCodeSame(404, $cas);
         }
         $this->assertFalse($this->utilisateur($utilisateur->getId())->isVerified());
@@ -133,30 +133,11 @@ final class VerificationEmailTest extends ApiTestCase
     }
 
     /**
-     * Appel du front pour un lien dont les paramètres suivent un « # » : ils sont dans le corps, rien dans l'URL.
+     * Appel du front pour un lien envoyé avant la v2.15.0 : ses paramètres suivent un « ? » et restent dans l'URL.
      */
-    private function verifierParLeCorps(string $parametres): ResponseInterface
+    private function verifierParLUrl(string $parametres): ResponseInterface
     {
-        parse_str($parametres, $valeurs);
-
-        return $this->post(null, '/users/verify', $valeurs);
-    }
-
-    #[TestDox('Les paramètres du lien envoyés dans le corps vérifient l’email comme dans l’URL : 204, sans contenu, et de même une seconde fois')]
-    public function testVerificationParLeCorps(): void
-    {
-        $utilisateur = UserFactory::new()->emailAValider()->create();
-        $adresse = $utilisateur->getPendingEmail();
-        $this->renvoyerLien($utilisateur);
-        $lien = $this->lienDeVerification((string) $adresse);
-
-        foreach (['première fois', 'seconde fois'] as $cas) {
-            $reponse = $this->verifierParLeCorps($lien);
-
-            $this->assertResponseStatusCodeSame(204, $cas);
-            $this->assertSame('', $reponse->getContent());
-            $this->assertSame($adresse, $this->utilisateur($utilisateur->getId())->getEmail());
-        }
+        return $this->client()->request('POST', '/users/verify?'.$parametres, ['headers' => ['Content-Type' => 'application/ld+json']]);
     }
 
     #[TestDox('Sans corps, mais avec le type de contenu que le front envoie toujours, les paramètres sont lus dans l’URL')]
@@ -164,7 +145,7 @@ final class VerificationEmailTest extends ApiTestCase
     {
         $utilisateur = UserFactory::new()->emailAValider()->create();
 
-        $this->client()->request('POST', '/users/verify?'.$this->lienSigne($utilisateur, time() + 1800), ['headers' => ['Content-Type' => 'application/ld+json']]);
+        $this->verifierParLUrl($this->lienSigne($utilisateur, time() + 1800));
 
         $this->assertResponseStatusCodeSame(204);
         $this->assertTrue($this->utilisateur($utilisateur->getId())->isVerified());
@@ -177,7 +158,7 @@ final class VerificationEmailTest extends ApiTestCase
         $autre = UserFactory::new()->emailAValider()->create();
         parse_str($this->lienSigne($utilisateur, time() + 1800), $parametres);
 
-        $this->verifierParLeCorps($this->lienSigne($utilisateur, time() - 60));
+        $this->verifier($this->lienSigne($utilisateur, time() - 60));
         $this->assertResponseStatusCodeSame(400);
 
         $liens = [
@@ -187,7 +168,7 @@ final class VerificationEmailTest extends ApiTestCase
             'vide' => [],
         ];
         foreach ($liens as $cas => $lien) {
-            $this->verifierParLeCorps(http_build_query($lien));
+            $this->verifier(http_build_query($lien));
             $this->assertResponseStatusCodeSame(404, $cas);
         }
         $this->assertFalse($this->utilisateur($utilisateur->getId())->isVerified());

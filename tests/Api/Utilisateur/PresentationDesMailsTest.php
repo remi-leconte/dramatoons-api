@@ -117,8 +117,8 @@ final class PresentationDesMailsTest extends ApiTestCase
      */
     public static function boutons(): iterable
     {
-        yield 'validation de l’adresse' => ['verification', 'Valider mon adresse', '/verify?'];
-        yield 'mot de passe oublié' => ['motDePasseOublie', 'Changer mon mot de passe', '/reset-password?token='];
+        yield 'validation de l’adresse' => ['verification', 'Valider mon adresse', '/verify#'];
+        yield 'mot de passe oublié' => ['motDePasseOublie', 'Changer mon mot de passe', '/reset-password#token='];
     }
 
     #[DataProvider('boutons')]
