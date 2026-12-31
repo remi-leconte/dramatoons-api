@@ -27,6 +27,7 @@ docker compose exec php composer test                             # tests PHPUni
 ```
 
 - `compose.override.yaml` (dev) se superpose à `compose.yaml` ; en recette et en prod, c'est `compose.prod.yaml` avec l'image publiée. En prod et en recette, l'entrypoint génère les clés JWT et applique les migrations au démarrage de `php-fpm`, et lance la console (`php …`) en `www-data` ; en dev, les migrations se lancent à la main.
+- Comptes `test-…` et webtoons `[TEST] …` créés par `app:test-data`, à lire avant d'essayer l'application à la main en dev : `.claude/rules/tests.md`.
 - Migrations et changements de données (pouvoir toujours remettre la version précédente) : `.claude/rules/migrations.md`.
 - Recipes Symfony, et `config/reference.php` et `config/schema.json` régénérés en dev : `.claude/rules/recipes.md`.
 
