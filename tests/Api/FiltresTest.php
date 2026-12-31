@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use App\Entity\User;
+use App\Entity\WebtoonUser;
 use App\Tests\Factory\UserFactory;
 use App\Tests\Factory\WebtoonFactory;
 use App\Tests\Factory\WebtoonTitleFactory;
@@ -264,6 +265,36 @@ final class FiltresTest extends ApiTestCase
 
         foreach ([$idExistant, '', '999999999', 'abc', '/autre/12', $prefixe.'999999999', $prefixe.'abc'] as $valeur) {
             $this->assertSame([[], 0], $this->liste($moderateur, $url, [$filtre => $valeur]), 'Valeur : '.$valeur);
+        }
+    }
+
+    #[TestDox('/webtoon_users : au-delà de 100 suivis d’un webtoon ou d’un lecteur, la page suivante donne le reste, sans répétition, avec le vrai total')]
+    public function testSuivisPagines(): void
+    {
+        $webtoon = WebtoonFactory::createOne();
+        $lecteur = UserFactory::createOne();
+        $moderateur = UserFactory::new()->moderateur()->create();
+        $attendus = [
+            'webtoon=/webtoons/'.$webtoon->getId() => WebtoonUserFactory::createMany(101, ['webtoon' => $webtoon]),
+            'reader=/users/'.$lecteur->getId() => WebtoonUserFactory::createMany(101, ['reader' => $lecteur]),
+        ];
+
+        foreach ($attendus as $filtre => $suivis) {
+            $url = '/webtoon_users?'.$filtre;
+            $page1 = $this->client($moderateur)->request('GET', $url)->toArray();
+            $this->assertCount(100, $page1['member'], $filtre);
+            $this->assertSame(101, $page1['totalItems'], $filtre);
+            $this->assertArrayNotHasKey('previous', $page1['view'], $filtre);
+
+            $page2 = $this->client($moderateur)->request('GET', $page1['view']['next'])->toArray();
+            $this->assertCount(1, $page2['member'], $filtre);
+            $this->assertSame(101, $page2['totalItems'], $filtre);
+            $this->assertArrayHasKey('previous', $page2['view'], $filtre);
+            $this->assertArrayNotHasKey('next', $page2['view'], $filtre);
+
+            $ids = array_map(static fn (WebtoonUser $suivi): ?int => $suivi->getId(), $suivis);
+            sort($ids);
+            $this->assertSame($ids, array_column([...$page1['member'], ...$page2['member']], 'id'), $filtre);
         }
     }
 }

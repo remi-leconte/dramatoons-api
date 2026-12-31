@@ -83,16 +83,36 @@ final class WebtoonParametresTest extends ApiTestCase
         $this->assertSame(5, $reponse['totalItems']);
     }
 
-    #[TestDox('Pagination : itemsPerPage est plafonné à 30')]
+    #[TestDox('Pagination : itemsPerPage est plafonné à 100')]
     public function testItemsPerPagePlafonne(): void
     {
-        $this->publies(31);
+        $this->publies(101);
 
-        $reponse = $this->reponse(UserFactory::createOne(), ['mode' => 'catalogue', 'itemsPerPage' => '50']);
+        $reponse = $this->reponse(UserFactory::createOne(), ['mode' => 'catalogue', 'itemsPerPage' => '150']);
 
-        $this->assertCount(30, $reponse['member']);
-        $this->assertSame(31, $reponse['totalItems']);
+        $this->assertCount(100, $reponse['member']);
+        $this->assertSame(101, $reponse['totalItems']);
         $this->assertArrayHasKey('next', $reponse['view']);
+    }
+
+    #[TestDox('Administration : avec 10, 20, 50 ou 100 par page, chaque page est complète et les pages réunies montrent chaque webtoon une fois')]
+    public function testAdministrationTaillesDePage(): void
+    {
+        $ids = $this->publies(101);
+        $moderateur = UserFactory::new()->moderateur()->create();
+
+        foreach ([10, 20, 50, 100] as $taille) {
+            $obtenus = [];
+            $pages = (int) ceil(101 / $taille);
+            for ($page = 1; $page <= $pages; ++$page) {
+                $reponse = $this->reponse($moderateur, ['mode' => 'admin', 'sortBy' => 'id', 'sortOrder' => 'asc', 'itemsPerPage' => (string) $taille, 'page' => (string) $page]);
+                $this->assertCount($page < $pages ? $taille : 1, $reponse['member'], $taille.' par page, page '.$page);
+                $this->assertSame(101, $reponse['totalItems']);
+                $obtenus = [...$obtenus, ...array_map(static fn (array $w): int => $w['id'], $reponse['member'])];
+            }
+
+            $this->assertSame($ids, $obtenus, $taille.' par page');
+        }
     }
 
     #[TestDox('Pagination : une page inférieure à 1 ou non numérique, ou une taille de page négative, donne 400')]

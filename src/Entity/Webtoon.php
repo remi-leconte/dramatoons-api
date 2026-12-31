@@ -35,9 +35,9 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
             provider: WebtoonProvider::class,
             paginationItemsPerPage: 20,
             paginationClientItemsPerPage: true,
-            paginationMaximumItemsPerPage: 30,
+            paginationMaximumItemsPerPage: 100,
             // L'extension lit toute la bibliothèque d'un coup (pagination=false). Limite : accepté dans tous les modes, et
-            // lève le plafond de 30 par page
+            // lève le plafond de 100 par page
             paginationClientEnabled: true,
             parameters: [
                 'mode' => new QueryParameter(
