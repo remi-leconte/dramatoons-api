@@ -131,6 +131,33 @@ final class AdministrationTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
     }
 
+    #[TestDox('Un administrateur change le rôle d’un autre administrateur, et désactive son compte')]
+    public function testActionsSurUnAutreAdministrateur(): void
+    {
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        $this->patch($administrateur, '/users/'.UserFactory::new()->administrateur()->create()->getId(), ['roles' => ['ROLE_USER']]);
+        $this->assertResponseIsSuccessful();
+        $this->assertJsonContains(['role' => 'ROLE_USER']);
+
+        $this->patch($administrateur, '/users/'.UserFactory::new()->administrateur()->create()->getId(), ['publish' => false]);
+        $this->assertResponseIsSuccessful();
+        $this->assertJsonContains(['publish' => false]);
+    }
+
+    #[TestDox('Un administrateur enregistre sa propre fiche avec son rôle et son état actuels')]
+    public function testSaPropreFicheSansChangement(): void
+    {
+        $administrateur = UserFactory::new()->administrateur()->create();
+
+        $this->patch($administrateur, '/users/'.$administrateur->getId(), [
+            'login' => $administrateur->getLogin(), 'email' => $administrateur->getEmail(), 'roles' => ['ROLE_ADMIN'], 'publish' => true,
+        ]);
+
+        $this->assertResponseIsSuccessful();
+        $this->assertJsonContains(['role' => 'ROLE_ADMIN', 'publish' => true]);
+    }
+
     #[TestDox('Un administrateur ne peut pas modifier la vérification de l’email, la dernière connexion ni les dates d’un compte')]
     public function testChampsNonModifiablesParUnAdministrateur(): void
     {

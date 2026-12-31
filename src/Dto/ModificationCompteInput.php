@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Security\HacheurMotDePasse;
 use App\Validator\AdresseEmail;
 use App\Validator\GroupesValidationCompte;
+use App\Validator\InchangeableSurSonCompte;
 use App\Validator\MotDePasseActuelExige;
 use App\Validator\NomUtilisateur;
 use App\Validator\NouveauMotDePasse;
@@ -42,10 +43,12 @@ final class ModificationCompteInput
         new Assert\Type(type: 'list', message: 'Les rôles doivent être une liste.'),
         new Assert\Count(exactly: 1, exactMessage: 'Un utilisateur a un seul rôle.'),
         new Assert\All([new Assert\NotNull(message: "Ce rôle n'existe pas."), new Assert\Choice(choices: ['ROLE_USER', 'ROLE_MODO', 'ROLE_ADMIN'], message: "Ce rôle n'existe pas.")]),
+        new InchangeableSurSonCompte('roles', 'Vous ne pouvez pas changer votre propre rôle.'),
     ])]
     public mixed $roles;
 
     #[Groups(['user:patch:admin'])]
+    #[InchangeableSurSonCompte('publish', 'Vous ne pouvez pas désactiver votre propre compte.')]
     public bool $publish;
 
     #[Groups(['user:patch:owner'])]

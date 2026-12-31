@@ -91,7 +91,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
             securityMessage: "Seul un administrateur ou l'utilisateur propriétaire de ce compte peut le modifier.",
             processor: UserProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
-                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un, avec ceux de `/users/mot-de-passe-fuite` : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité.'
+                description: 'Le propriétaire enregistre au plus 5 changements de son mot de passe, de son login ou de son email (nouvelle adresse ou retrait) par heure, un enregistrement comptant pour un, avec ceux de `/users/mot-de-passe-fuite` : au-delà, 429 de `type` `trop-de-modifications`, avec `Retry-After`, rien n\'est enregistré. Un refus de la validation ne compte pas ; un administrateur sur le compte d\'un autre n\'est pas limité. Un administrateur ne peut ni changer son propre rôle ni désactiver son propre compte : 422 sur `roles` ou `publish`, rien n\'est enregistré.'
             )
         ),
         new Delete(

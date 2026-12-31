@@ -507,14 +507,14 @@ final class SessionSiteTest extends ApiTestCase
         $this->assertDeconnecte($intact);
     }
 
-    #[TestDox('Un administrateur qui se retire son rôle depuis le site est déconnecté du site, pas de l’extension')]
-    public function testAdministrateurSeRetireSonRole(): void
+    #[TestDox('Un administrateur à qui un autre retire son rôle est déconnecté du site, pas de l’extension')]
+    public function testRoleDAdministrateurRetire(): void
     {
         $admin = UserFactory::new()->administrateur()->avecMotDePasse('secret')->create();
         $navigateur = $this->navigateurConnecte($admin);
         $jeton = $this->connexion($admin->getLogin(), 'secret')->toArray()['token'];
 
-        $this->patchSite($navigateur, $admin, ['roles' => ['ROLE_USER']]);
+        $this->assertSame(200, $this->patch(UserFactory::new()->administrateur()->create(), '/users/'.$admin->getId(), ['roles' => ['ROLE_USER']])->getStatusCode());
 
         $this->assertDeconnecte($navigateur);
         $this->assertNull($this->seSouvenir($navigateur));
@@ -660,12 +660,15 @@ final class SessionSiteTest extends ApiTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>, string}>
+     * @return iterable<string, array{0: array<string, mixed>, 1: string, 2?: string}>
      */
     public static function changementsRefusesAUnAdministrateur(): iterable
     {
         yield 'email déjà pris' => [['email' => 'pris@dramatoons.test'], 'email'];
         yield 'rôle inexistant' => [['roles' => ['ROLE_INCONNU']], 'roles[0]'];
+        yield 'rôle utilisateur' => [['roles' => ['ROLE_USER']], 'roles', 'Vous ne pouvez pas changer votre propre rôle.'];
+        yield 'rôle modérateur' => [['roles' => ['ROLE_MODO']], 'roles', 'Vous ne pouvez pas changer votre propre rôle.'];
+        yield 'désactivation' => [['publish' => false], 'publish', 'Vous ne pouvez pas désactiver votre propre compte.'];
     }
 
     /**
@@ -673,7 +676,7 @@ final class SessionSiteTest extends ApiTestCase
      */
     #[DataProvider('changementsRefusesAUnAdministrateur')]
     #[TestDox('Un administrateur dont le changement de son propre compte est refusé ($_dataName) reste connecté, avec son ancien login')]
-    public function testChangementRefuseAUnAdministrateur(array $changement, string $champ): void
+    public function testChangementRefuseAUnAdministrateur(array $changement, string $champ, ?string $message = null): void
     {
         UserFactory::createOne(['email' => 'pris@dramatoons.test']);
         $administrateur = UserFactory::new()->administrateur()->avecMotDePasse('secret')->create(['login' => 'lecteur', 'email' => 'lecteur@dramatoons.test']);
@@ -685,7 +688,11 @@ final class SessionSiteTest extends ApiTestCase
         ]);
 
         $this->assertSame(422, $reponse->getStatusCode());
-        $this->assertSame([$champ], array_column($reponse->toArray(false)['violations'], 'propertyPath'));
+        $violations = $reponse->toArray(false)['violations'];
+        $this->assertSame([$champ], array_column($violations, 'propertyPath'));
+        if (null !== $message) {
+            $this->assertSame($message, $violations[0]['message']);
+        }
         $this->assertResteConnecteSansChangement($navigateur);
         $this->assertSame('ROLE_ADMIN', $navigateur->request('GET', '/users/'.$administrateur->getId())->toArray()['role']);
     }
