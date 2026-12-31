@@ -41,7 +41,8 @@ final class UserMailer
     {
         $this->limiterLienValidation($user);
 
-        // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres
+        // La signature porte sur l'URL de l'API : le lien mène au front, qui appelle l'API avec les mêmes paramètres.
+        // Ils suivent un « # », que le navigateur n'envoie pas au serveur : une erreur ne peut pas les recopier dans un journal
         $signature = $this->verifyEmailHelper->generateSignature(UserVerificationProcessor::ROUTE, (string) $user->getId(), $this->adresseAValider($user), ['id' => $user->getId()]);
 
         $email = (new TemplatedEmail())
@@ -51,7 +52,7 @@ final class UserMailer
             ->htmlTemplate('mail/verification_email.html.twig')
             ->context([
                 'login' => $user->getLogin(),
-                'lien' => sprintf('%s/verify?%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
+                'lien' => sprintf('%s/verify#%s', $this->frontendUrl, parse_url($signature->getSignedUrl(), \PHP_URL_QUERY)),
             ]);
         $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 
@@ -86,7 +87,7 @@ final class UserMailer
             ->htmlTemplate('mail/mot_de_passe_oublie.html.twig')
             ->context([
                 'login' => $user->getLogin(),
-                'lien' => sprintf('%s/reset-password?token=%s', $this->frontendUrl, $jeton->getToken()),
+                'lien' => sprintf('%s/reset-password#token=%s', $this->frontendUrl, $jeton->getToken()),
             ]);
         $email->getHeaders()->addTextHeader('X-Bus-Transport', self::FILE_DES_LIENS);
 

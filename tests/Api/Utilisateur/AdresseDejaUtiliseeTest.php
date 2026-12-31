@@ -62,7 +62,7 @@ final class AdresseDejaUtiliseeTest extends ApiTestCase
         $this->assertEmailHtmlBodyContains($mail, 'connectez-vous avec votre nom d\'utilisateur, titulaire,');
         $this->assertEmailHtmlBodyContains($mail, 'Mot de passe oublié');
         $this->assertEmailHtmlBodyNotContains($mail, 'nouveau');
-        $this->assertStringNotContainsString('/verify?', (string) $mail->getHtmlBody());
+        $this->assertStringNotContainsString('/verify', (string) $mail->getHtmlBody());
     }
 
     private function violations(ResponseInterface $reponse): array
