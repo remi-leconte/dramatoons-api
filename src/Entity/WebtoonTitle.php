@@ -15,6 +15,7 @@ use ApiPlatform\Doctrine\Orm\Filter\ExactFilter;
 use ApiPlatform\Doctrine\Orm\Filter\IriFilter;
 use ApiPlatform\Doctrine\Orm\Filter\PartialSearchFilter;
 use App\Repository\WebtoonTitleRepository;
+use App\State\WebtoonTitleDeleteProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -35,18 +36,17 @@ use Symfony\Component\Validator\Constraints as Assert;
         new Post(
             security: "is_granted('ROLE_USER')",
             securityPostDenormalize: "is_granted('WEBTOON_EDIT', object.getWebtoon())",
-            securityPostDenormalizeMessage: "Impossible d'ajouter un titre à ce webtoon."
+            securityPostDenormalizeMessage: "Impossible d'ajouter un titre à ce webtoon.",
+            denormalizationContext: ['groups' => ['webtoon_title:write', 'webtoon_title:create']]
         ),
         new Patch(
             security: "is_granted('WEBTOON_EDIT', object.getWebtoon())",
-            securityMessage: "Impossible de modifier ce titre.",
-            // Si le titre est rattaché à un autre webtoon, il faut aussi le droit sur celui-ci
-            securityPostDenormalize: "is_granted('WEBTOON_EDIT', object.getWebtoon())",
-            securityPostDenormalizeMessage: "Impossible de modifier ce titre."
+            securityMessage: "Impossible de modifier ce titre."
         ),
         new Delete(
             security: "is_granted('WEBTOON_EDIT', object.getWebtoon())",
-            securityMessage: "Impossible de supprimer ce titre."
+            securityMessage: "Impossible de supprimer ce titre.",
+            processor: WebtoonTitleDeleteProcessor::class
         ),
     ],
     normalizationContext: ['groups' => ['webtoon_title:read', 'webtoon:read']],
@@ -71,7 +71,7 @@ class WebtoonTitle
 
     #[ORM\ManyToOne(inversedBy: 'secondaryTitles')]
     #[ORM\JoinColumn(name: 'webtoon_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
-    #[Groups(['webtoon_title:read', 'webtoon_title:write'])]
+    #[Groups(['webtoon_title:read', 'webtoon_title:create'])]
     private ?Webtoon $webtoon = null;
 
     public function getId(): ?int

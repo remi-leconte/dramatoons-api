@@ -46,7 +46,8 @@ final class WebtoonCacheInvalidatorListener
     }
 
     // Vidé seulement une fois en base : vidé plus tôt, le cache pourrait être rempli à nouveau avec l'ancien état
-    // par une requête simultanée
+    // par une requête simultanée. Un flush fait dans une transaction plus large part avant sa fin : le code qui l'ouvre
+    // vide le cache à nouveau après elle
     public function postFlush(): void
     {
         if ([] === $this->tags) {
