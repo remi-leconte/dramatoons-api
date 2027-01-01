@@ -3,6 +3,7 @@
 namespace App\Repository;
 
 use App\Entity\Webtoon;
+use App\Entity\WebtoonTitle;
 use App\Entity\WebtoonUser;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -173,6 +174,27 @@ final class WebtoonRepository extends ServiceEntityRepository
         }
 
         return $ordered;
+    }
+
+    /**
+     * Webtoons qui ont un titre en commun avec celui-ci, principal ou secondaire : bloqués s'il ne l'est pas, non
+     * bloqués s'il l'est. La collation de la base ignore les majuscules et les accents.
+     *
+     * @return list<Webtoon>
+     */
+    public function findHomonymesDeBlocageInverse(Webtoon $webtoon): array
+    {
+        return $this->createQueryBuilder('w')
+            ->distinct()
+            // Le titre principal fait partie de secondaryTitles en base
+            ->join('w.secondaryTitles', 't')
+            ->join(WebtoonTitle::class, 'commun', 'WITH', 'commun.title = t.title AND commun.webtoon = :webtoon')
+            ->where('w != :webtoon')
+            ->andWhere(null === $webtoon->getCoverBlockedAt() ? 'w.coverBlockedAt IS NOT NULL' : 'w.coverBlockedAt IS NULL')
+            ->setParameter('webtoon', $webtoon)
+            ->orderBy('w.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     /**

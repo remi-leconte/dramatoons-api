@@ -3,11 +3,15 @@
 namespace App\Entity;
 
 use App\State\WebtoonProvider;
+use App\State\BlocageCouvertureProcessor;
+use App\State\DeblocageCouvertureProcessor;
+use App\State\HomonymesProvider;
 use App\State\WebtoonCoverProcessor;
 use App\State\WebtoonProcessor;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\Link;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Delete;
@@ -23,6 +27,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\TypeInfo\Type\BuiltinType;
 use Symfony\Component\TypeInfo\TypeIdentifier;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 use Vich\UploaderBundle\Mapping\Attribute as Vich;
 
 #[ORM\Entity(repositoryClass: WebtoonRepository::class)]
@@ -106,7 +111,7 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
             processor: WebtoonProcessor::class),
         new Delete(
             normalizationContext: ['groups' => ['webtoon:read']],
-            security: "is_granted('WEBTOON_EDIT', object)",
+            security: "is_granted('WEBTOON_DELETE', object)",
             securityMessage: "Impossible de supprimer ce webtoon."),
         new Post(
             uriTemplate: '/webtoons/{id}/cover',
@@ -124,7 +129,7 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
             processor: WebtoonCoverProcessor::class,
             openapi: new \ApiPlatform\OpenApi\Model\Operation(
                 summary: 'Upload de la couverture d\'un webtoon',
-                description: 'Reçoit une image JPEG de 1 Mo au maximum (multipart/form-data, champ file), l\'enregistre sous un nouveau nom unique (l\'ancienne image est supprimée) et met à jour le champ image. Réponse : 200 avec seulement le nouveau nom, image. Erreurs : 401 si non connecté, 403 sans droit de modification, 404 si le webtoon n\'existe pas, 422 si le fichier est absent, n\'est pas un JPEG ou dépasse 1 Mo (413 par le serveur web au-delà d\'environ 1 Mio).',
+                description: 'Reçoit une image JPEG de 1 Mo au maximum (multipart/form-data, champ file), l\'enregistre sous un nouveau nom unique (l\'ancienne image est supprimée) et met à jour le champ image. Réponse : 200 avec seulement le nouveau nom, image. Erreurs : 401 si non connecté, 403 sans droit de modification, 404 si le webtoon n\'existe pas, 422 si le fichier est absent, n\'est pas un JPEG ou dépasse 1 Mo, ou si la couverture du webtoon est bloquée (413 par le serveur web au-delà d\'environ 1 Mio).',
                 requestBody: new \ApiPlatform\OpenApi\Model\RequestBody(
                     content: new \ArrayObject([
                         'multipart/form-data' => [
@@ -137,6 +142,42 @@ use Vich\UploaderBundle\Mapping\Attribute as Vich;
                         ],
                     ])
                 )
+            )),
+        new Post(
+            uriTemplate: '/webtoons/{id}/cover/blocage',
+            status: 200,
+            read: true,
+            throwOnNotFound: true,
+            deserialize: false,
+            validate: false,
+            security: "is_granted('MODO_EMAIL_VALIDE')",
+            securityMessage: "Impossible de retirer la couverture de ce webtoon.",
+            normalizationContext: ['groups' => ['webtoon:cover:blocage']],
+            processor: BlocageCouvertureProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Retire et bloque la couverture d\'un webtoon',
+                description: 'À la demande d\'un ayant droit : efface l\'image et refuse tout nouvel envoi. Sans corps. Réponse : 200 avec seulement coverBlockedAt, la date du premier blocage. Erreurs : 401 si non connecté, 403 sans droit de modérateur, 404 si le webtoon n\'existe pas, 500 si l\'image n\'a pas pu être effacée (rien n\'est alors enregistré).',
+                requestBody: new \ApiPlatform\OpenApi\Model\RequestBody(content: new \ArrayObject())
+            )),
+        new Delete(
+            uriTemplate: '/webtoons/{id}/cover/blocage',
+            security: "is_granted('ADMIN_EMAIL_VALIDE')",
+            securityMessage: "Impossible d'autoriser de nouveau une couverture pour ce webtoon.",
+            processor: DeblocageCouvertureProcessor::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Autorise de nouveau une couverture pour un webtoon',
+                description: 'Lève le blocage, sans rendre l\'ancienne image. Réponse : 204. Erreurs : 401 si non connecté, 403 sans droit d\'administrateur, 404 si le webtoon n\'existe pas.'
+            )),
+        new GetCollection(
+            uriTemplate: '/webtoons/{id}/homonymes',
+            uriVariables: ['id' => new Link(fromClass: self::class, identifiers: ['id'])],
+            paginationEnabled: false,
+            security: "is_granted('MODO_EMAIL_VALIDE')",
+            normalizationContext: ['groups' => ['webtoon:homonyme']],
+            provider: HomonymesProvider::class,
+            openapi: new \ApiPlatform\OpenApi\Model\Operation(
+                summary: 'Webtoons de même titre dont la couverture est à vérifier',
+                description: 'Webtoons qui ont un titre en commun (principal ou secondaire) avec celui-ci : ceux dont la couverture est bloquée si la sienne ne l\'est pas, ceux dont elle ne l\'est pas si la sienne est bloquée.'
             ))
     ]
 )]
@@ -147,12 +188,12 @@ final class Webtoon
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['webtoon:read'])]
+    #[Groups(['webtoon:read', 'webtoon:homonyme'])]
     private ?int $id = null;
 
     #[ORM\OneToOne(cascade: ['persist', 'remove'])]
     #[ORM\JoinColumn(name: 'main_title_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
-    #[Groups(['webtoon:read', 'webtoon:write'])]
+    #[Groups(['webtoon:read', 'webtoon:write', 'webtoon:homonyme'])]
     #[Assert\NotNull(message: 'Le titre est obligatoire.')]
     #[Assert\Valid]
     private ?WebtoonTitle $title = null;
@@ -202,6 +243,10 @@ final class Webtoon
         groups: ['webtoon:cover'],
     )]
     private ?File $imageFile = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[Groups(['webtoon:read', 'webtoon:cover:blocage'])]
+    private ?\DateTimeImmutable $coverBlockedAt = null;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $comment = null; // pas encore utilisé
@@ -378,6 +423,28 @@ final class Webtoon
         }
 
         return $this;
+    }
+
+    public function getCoverBlockedAt(): ?\DateTimeImmutable
+    {
+        return $this->coverBlockedAt;
+    }
+
+    public function setCoverBlockedAt(?\DateTimeImmutable $coverBlockedAt): static
+    {
+        $this->coverBlockedAt = $coverBlockedAt;
+
+        return $this;
+    }
+
+    #[Assert\Callback(groups: ['webtoon:cover'])]
+    public function refuserCouvertureBloquee(ExecutionContextInterface $context): void
+    {
+        if (null !== $this->coverBlockedAt) {
+            $context->buildViolation('La couverture de ce webtoon a été retirée à la demande d\'un ayant droit. Aucune couverture ne peut être ajoutée.')
+                ->atPath('imageFile')
+                ->addViolation();
+        }
     }
 
     public function getComment(): ?string
