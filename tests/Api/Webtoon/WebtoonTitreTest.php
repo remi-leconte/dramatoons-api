@@ -15,9 +15,10 @@ use App\Tests\Factory\WebtoonUserFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostLoadEventArgs;
+use Doctrine\ORM\Events;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestDox;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 #[TestDox('Titres d’un webtoon (/webtoon_titles) : mêmes droits que le webtoon')]
@@ -243,24 +244,31 @@ final class WebtoonTitreTest extends ApiTestCase
         $this->assertSame(1, WebtoonFactory::repository()->count(['id' => $idWebtoon, 'title' => $idTitre]));
     }
 
-    #[TestDox('Un titre devenu principal pendant sa suppression n’est pas supprimé')]
+    #[TestDox('Un titre devenu principal pendant sa suppression n’est pas supprimé : 403')]
     public function testTitreDevenuPrincipalPendantSaSuppression(): void
     {
-        $titre = WebtoonTitleFactory::createOne();
-        $webtoon = $titre->getWebtoon();
+        $createur = UserFactory::createOne();
+        $titre = WebtoonTitleFactory::createOne(['webtoon' => WebtoonFactory::new(['creator' => $createur])]);
         $idTitre = $titre->getId();
-        $connexion = self::getContainer()->get(Connection::class);
-        // En SQL : l'entité déjà lue garde l'ancien titre principal, comme dans une requête simultanée
-        $connexion->executeStatement('UPDATE webtoon SET main_title_id = ? WHERE id = ?', [$idTitre, $webtoon->getId()]);
-        $this->assertNotSame($titre, $webtoon->getTitle());
+        $idWebtoon = $titre->getWebtoon()->getId();
+        $client = $this->client($createur);
+        $connexion = static::getContainer()->get(Connection::class);
+        // L'autre demande change le titre principal juste après la lecture du webtoon, comme deux requêtes simultanées
+        static::getContainer()->get('doctrine')->getManager()->getEventManager()->addEventListener(Events::postLoad, new class($connexion, $idTitre, $idWebtoon) {
+            public function __construct(private readonly Connection $connexion, private readonly int $titre, private readonly int $webtoon) {}
 
-        try {
-            self::getContainer()->get(WebtoonTitleDeleteProcessor::class)->process($titre, new Delete());
-            $this->fail('La suppression du titre principal est acceptée.');
-        } catch (AccessDeniedHttpException) {
-        }
+            public function postLoad(PostLoadEventArgs $evenement): void
+            {
+                if ($evenement->getObject() instanceof Webtoon) {
+                    $this->connexion->update('webtoon', ['main_title_id' => $this->titre], ['id' => $this->webtoon]);
+                }
+            }
+        });
 
-        $this->assertSame($idTitre, (int) $connexion->fetchOne('SELECT main_title_id FROM webtoon WHERE id = ?', [$webtoon->getId()]));
+        $client->request('DELETE', '/webtoon_titles/'.$idTitre);
+
+        $this->assertResponseStatusCodeSame(403);
+        $this->assertSame($idTitre, (int) $connexion->fetchOne('SELECT main_title_id FROM webtoon WHERE id = ?', [$idWebtoon]));
     }
 
     #[TestDox('Le webtoon est verrouillé pendant la suppression d’un de ses titres, et le cache du listing est vidé une fois la transaction terminée')]
