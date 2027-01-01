@@ -18,6 +18,7 @@ final class WebtoonVoter extends Voter
 {
     public const VIEW = 'WEBTOON_VIEW';
     public const EDIT = 'WEBTOON_EDIT';
+    public const DELETE = 'WEBTOON_DELETE';
 
     public function __construct(
         private AccessDecisionManagerInterface $accessDecisionManager
@@ -26,7 +27,7 @@ final class WebtoonVoter extends Voter
     protected function supports(string $attribute, mixed $subject): bool
     {
         // Un sujet null (ex. : titre envoyé sans webtoon) est pris en charge pour être refusé
-        return in_array($attribute, [self::VIEW, self::EDIT], true) && (null === $subject || $subject instanceof Webtoon);
+        return in_array($attribute, [self::VIEW, self::EDIT, self::DELETE], true) && (null === $subject || $subject instanceof Webtoon);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -34,6 +35,11 @@ final class WebtoonVoter extends Voter
         $user = $token->getUser();
         if (!$user instanceof User || !$subject instanceof Webtoon) {
             return false;
+        }
+
+        // Supprimer le webtoon effacerait aussi le blocage de sa couverture
+        if (self::DELETE === $attribute && null !== $subject->getCoverBlockedAt()) {
+            return $this->accessDecisionManager->decide($token, [EmailValideVoter::ADMIN]);
         }
 
         // Sans email validé, un modérateur n'a que les droits d'un lecteur
