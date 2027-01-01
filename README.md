@@ -53,7 +53,7 @@ L'API répond alors sur http://localhost:8081, et sa documentation OpenAPI sur h
 
 ## Qualité
 
-- **Tests des règles métier** : PHPUnit, par de vraies requêtes HTTP sur l'API. Chaque règle de droits, de visibilité, de publication et de suivi a ses tests, décrits en français, avec des données créées pour chaque test.
+- **Tests des règles métier** : PHPUnit, surtout par de vraies requêtes HTTP sur l'API. Chaque règle de droits, de visibilité, de publication et de suivi a ses tests, décrits en français, avec des données créées pour chaque test.
 - **Vérifications** : validation de Composer, cohérence du mapping Doctrine, analyse statique PHPStan.
 - **Intégration continue** (GitHub Actions) : vérifications, tests et construction de l'image de production sur chaque pull request. Une relecture par IA relit en plus chaque pull request vers une release, en priorité sur la sécurité et les règles métier : toute remarque bloquante la bloque, et les remarques mineures pendant 2 tours seulement.
 
